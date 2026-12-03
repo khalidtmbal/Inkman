@@ -1234,7 +1234,7 @@ function statusPill(status){
   const map={
     active:['نشط','ok'], paused:['موقوف','warn'], cancelled:['ملغي','mute'], expired:['منتهي','danger'],
     new:['جديدة','info'], assigned:['معيّنة','info'], inProgress:['قيد التنفيذ','warn'], completed:['مكتملة','ok'],
-    draft:['مسودة','mute'], sent:['مرسلة','info'], paid:['مدفوعة','ok'], partial:['مدفوعة جزئياً','warn'], overdue:['متأخرة','danger'],
+    draft:['مسودة','mute'], proforma:['مبدئية','info'], converted:['حُوّلت لفاتورة','ok'], sent:['مرسلة','info'], paid:['مدفوعة','ok'], partial:['مدفوعة جزئياً','warn'], overdue:['متأخرة','danger'],
     ordered:['بانتظار الاستلام','info'], received:['مستلمة','ok'], returned:['مرتجعة','warn'],
     low:['منخفض','warn'], normal:['عادية','mute'], high:['مرتفعة','warn'], urgent:['عاجلة','danger'],
     present:['حاضر','ok'], absent:['غائب','danger'], leave:['إجازة','info']
@@ -1341,7 +1341,7 @@ function renderDashboard(){
     <div class="grid-kpi">
       <div class="kpi-card accent-ok"><div class="lbl">العملاء</div><div class="val">${DB.customers.length}</div><div class="sub">إجمالي العملاء المسجلين</div></div>
       <div class="kpi-card accent-info"><div class="lbl">الاشتراكات النشطة</div><div class="val">${activeSubs}</div><div class="sub">من أصل ${DB.subscriptions.length} اشتراك</div></div>
-      <div class="kpi-card accent-ok"><div class="lbl">مبيعات اليوم</div><div class="val">${fmtMoney(DB.invoices.filter(i=>i.date===todayStr()&&i.type!=='quote'&&invDiv(i)==='maint').reduce((s,i)=>s+Number(i.amount||0),0))}</div><div class="sub">${DB.invoices.filter(i=>i.date===todayStr()&&i.type!=='quote'&&invDiv(i)==='maint').length} فاتورة / إيصال</div></div>
+      <div class="kpi-card accent-ok"><div class="lbl">مبيعات اليوم</div><div class="val">${fmtMoney(DB.invoices.filter(i=>i.date===todayStr()&&!isQuoteLike(i)&&invDiv(i)==='maint').reduce((s,i)=>s+Number(i.amount||0),0))}</div><div class="sub">${DB.invoices.filter(i=>i.date===todayStr()&&!isQuoteLike(i)&&invDiv(i)==='maint').length} فاتورة / إيصال</div></div>
       <div class="kpi-card accent-warn"><div class="lbl">تذاكر مفتوحة</div><div class="val">${openTickets}</div><div class="sub">قيد المعالجة حالياً</div></div>
       <div class="kpi-card accent-danger"><div class="lbl">فواتير متأخرة</div><div class="val">${overdueInv}</div><div class="sub">تحتاج متابعة تحصيل</div></div>
     </div>
@@ -2405,7 +2405,7 @@ function salesTableHtml(){
   }).sort((a,b)=>(b.date||'')<(a.date||'')?-1:1);
   if(!DB.invoices.length) return emptyState('لا توجد مستندات مبيعات بعد','اضغط "مستند جديد" لإنشاء أول فاتورة أو عرض سعر', ICON_INVOICE);
   if(!rows.length) return emptyState('لا توجد نتائج مطابقة','');
-  const typeLabels={quote:'عرض سعر',invoice:'فاتورة',cashSale:'بيع نقدي',creditSale:'بيع آجل',receipt:'إيصال صيانة',sale:'بيع مباشر',order:'فاتورة طلب'};
+  const typeLabels={quote:'عرض سعر',invoice:'فاتورة',cashSale:'بيع نقدي',creditSale:'بيع آجل',receipt:'إيصال صيانة',sale:'بيع مباشر',order:'فاتورة طلب',proforma:'فاتورة مبدئية'};
   return `<div class="table-wrap"><table><thead><tr><th>الكود</th><th>العميل</th><th>النوع</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead><tbody>
     ${rows.map(i=>{
       const c=byId(DB.customers,i.customerId);
@@ -2492,15 +2492,16 @@ function renderInvoiceDetail(id){
   const pays = DB.payments.filter(p=>p.invoiceId===id).sort((a,b)=>(b.date||'')<(a.date||'')?-1:1);
   const paidTotal = pays.reduce((s,p)=>s+Number(p.amount||0),0);
   const remaining = Number(inv.amount||0)-paidTotal;
-  const typeLabels={quote:'عرض سعر',invoice:'فاتورة',cashSale:'بيع نقدي',creditSale:'بيع آجل',receipt:'إيصال صيانة',sale:'بيع مباشر',order:'فاتورة طلب'};
+  const typeLabels={quote:'عرض سعر',invoice:'فاتورة',cashSale:'بيع نقدي',creditSale:'بيع آجل',receipt:'إيصال صيانة',sale:'بيع مباشر',order:'فاتورة طلب',proforma:'فاتورة مبدئية'};
   let eff=inv.status; if((eff==='sent'||eff==='partial')&&inv.dueDate&&daysBetween(inv.dueDate,todayStr())<0) eff='overdue';
   return `
     <div class="page-head"><span class="link-btn" onclick="navigate('sales')">${ICON_ARROW} المبيعات والفواتير</span>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn" onclick="printInvoice('${inv.id}')">${ICON_PRINT}طباعة</button>
         ${inv.status==='draft'?`<button class="btn" onclick="markInvoiceSent('${inv.id}')">${ICON_CHECK}تعليم كمرسلة</button>`:''}
+        ${inv.type==='proforma'&&inv.status==='proforma'&&inv.pfState?`<button class="btn btn-primary" onclick="pfConvert('${inv.id}')">${ICON_ARROW}تحويل لفاتورة نهائية</button>`:''}
         ${inv.type==='quote'?`<button class="btn" onclick="convertQuoteToInvoice('${inv.id}')">${ICON_ARROW}تحويل لفاتورة</button>`:''}
-        ${inv.status!=='paid'&&inv.status!=='cancelled'&&inv.type!=='quote'?`<button class="btn btn-primary" onclick="openPaymentForm('${inv.id}')">${ICON_CASH}تسجيل دفعة</button>`:''}
+        ${inv.status!=='paid'&&inv.status!=='cancelled'&&!isQuoteLike(inv)?`<button class="btn btn-primary" onclick="openPaymentForm('${inv.id}')">${ICON_CASH}تسجيل دفعة</button>`:''}
         ${inv.type==='order'&&inv.orderId?`<button class="btn" onclick="navigate('orderDetail','${inv.orderId}')">فتح الطلب</button>`:''}${(inv.type!=='receipt'&&inv.type!=='sale'&&inv.type!=='order')?`<button class="btn" onclick="openInvoiceForm('${inv.id}')">${ICON_EDIT}تعديل</button>`:''}
         <button class="btn btn-danger" onclick="deleteInvoice('${inv.id}')">${ICON_TRASH}</button>
       </div>
@@ -2516,10 +2517,10 @@ function renderInvoiceDetail(id){
       <div style="text-align:left;margin-top:10px;font-size:14px;">
         ${inv.discountPct?`<div class="muted">خصم ${inv.discountPct}%</div>`:''}${inv.discountAmt?`<div class="muted">خصم ${fmtMoney(inv.discountAmt)}</div>`:''}${inv.taxAmt?`<div class="muted">ضريبة ${inv.taxPct}%: ${fmtMoney(inv.taxAmt)}</div>`:''}
         <div style="font-weight:800;font-size:16px;">الإجمالي: ${fmtMoney(inv.amount)}</div>
-        ${inv.type!=='quote'?`<div class="muted">المدفوع: ${fmtMoney(paidTotal)} — المتبقي: ${fmtMoney(remaining)}</div>`:''}
+        ${!isQuoteLike(inv)?`<div class="muted">المدفوع: ${fmtMoney(paidTotal)} — المتبقي: ${fmtMoney(remaining)}</div>`:''}
       </div>
     </div>
-    ${inv.type!=='quote'?`<div class="card"><h3>سجل الدفعات (${pays.length})</h3>
+    ${!isQuoteLike(inv)?`<div class="card"><h3>سجل الدفعات (${pays.length})</h3>
       ${pays.length? `<div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظة</th></tr></thead><tbody>
         ${pays.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${fmtMoney(p.amount)}</td><td>${paymentMethodLabel(p.method)}</td><td>${escapeHtml(p.note||'—')}</td></tr>`).join('')}
       </tbody></table></div>` : emptyState('لا توجد دفعات مسجلة بعد','')}
@@ -2545,7 +2546,7 @@ function invoicePrintHtml(inv,c){
     ${inv.dueDate?`<div style="text-align:left;font-size:12px;color:#666;">تاريخ الاستحقاق: ${fmtDate(inv.dueDate)}</div>`:''}
   </div>`;
 }
-function printInvoice(id){ const inv=byId(DB.invoices,id); if(inv.type==='receipt'||inv.type==='sale'||inv.type==='order'){ posDoneModal(id,false,false); return; } const c=byId(DB.customers,inv.customerId); document.getElementById('print-area').innerHTML=invoicePrintHtml(inv,c); window.print(); }
+function printInvoice(id){ const inv=byId(DB.invoices,id); if(inv.type==='receipt'||inv.type==='sale'||inv.type==='order'||inv.type==='proforma'){ posDoneModal(id,false,false); return; } const c=byId(DB.customers,inv.customerId); document.getElementById('print-area').innerHTML=invoicePrintHtml(inv,c); window.print(); }
 
 /* =====================================================================
    التحصيل
@@ -3002,6 +3003,7 @@ function renderPOS(){
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-primary pos-done" onclick="posComplete(true)">${ICON_PRINT}إتمام وطباعة</button>
           <button class="btn" onclick="posComplete(false)" title="حفظ الإيصال بدون طباعة">إتمام فقط</button>
+          <button class="btn" onclick="posProforma()" title="طباعة فاتورة مبدئية دون تسجيل بيع أو خصم مخزون">فاتورة مبدئية</button>
           <button class="btn" onclick="posHold()" title="تعليق الإيصال لخدمة زبون آخر">تعليق</button>
           <button class="btn btn-ghost" onclick="posClear()" title="تفريغ الإيصال">مسح</button>
         </div>
@@ -3165,6 +3167,7 @@ function posComplete(print){
     const it=byId(DB.inventory,id);
     if(it){ it.qty=Number(it.qty)-need[id]; DB.movements.push({id:uid(), itemId:id, type:'out', qty:need[id], reason:'بيع في إيصال '+inv.code, refType:'invoice', refId:inv.id, date:today}); }
   }
+  pfMarkConverted(inv.id);
   saveDB();
   posReset();
   render();
@@ -3176,15 +3179,16 @@ function posDoneModal(id, print, isNew){
   const inv=byId(DB.invoices,id); if(!inv) return;
   const change=Math.max(0,(inv.tendered||0)-inv.amount);
   const debt=Math.max(0,inv.amount-(inv.paidAmount||0));
-  openModal({ title:(isNew?(inv.type==='order'?'تم حفظ الفاتورة ':'تم حفظ الإيصال '):(inv.type==='order'?'فاتورة الطلب ':'الإيصال '))+inv.code, wide:true, bodyHtml:`
+  const isPf=inv.type==='proforma';
+  openModal({ title:isPf?('الفاتورة المبدئية '+inv.code):((isNew?(inv.type==='order'?'تم حفظ الفاتورة ':'تم حفظ الإيصال '):(inv.type==='order'?'فاتورة الطلب ':'الإيصال '))+inv.code), wide:true, bodyHtml:`
     <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px;">
       <div><div class="muted" style="font-size:12.5px;">${escapeHtml(invCustomerName(inv))}</div>
         <div style="font-size:22px;font-weight:800;">${fmtMoney(inv.amount)}</div></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">${change>0?`<span class="pill pill-ok">الباقي للزبون: ${fmtMoney(change)}</span>`:''}${debt>0?`<span class="pill pill-warn">متبقٍ: ${fmtMoney(debt)}</span>`:''}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${isPf?`<span class="pill pill-info">صالحة حتى ${fmtDate(inv.validUntil)}</span>`:''}${!isPf&&change>0?`<span class="pill pill-ok">الباقي للزبون: ${fmtMoney(change)}</span>`:''}${!isPf&&debt>0?`<span class="pill pill-warn">متبقٍ: ${fmtMoney(debt)}</span>`:''}</div>
     </div>
     <div class="pos-sizes" style="margin-top:0;"><span class="muted" style="font-size:12px;">حجم الطباعة:</span>${posSizeBtns()}</div>
     <div id="rc-preview" class="rc-preview" data-id="${inv.id}"></div>`,
-    footHtml:`<button class="btn" onclick="closeModal()">${isNew&&inv.type!=='order'?'إيصال جديد':'إغلاق'}</button>
+    footHtml:`<button class="btn" onclick="closeModal()">${isNew&&inv.type!=='order'&&!isPf?'إيصال جديد':'إغلاق'}</button>${isPf&&inv.status==='proforma'?`<button class="btn" onclick="pfConvert('${inv.id}')">تحويل لفاتورة نهائية</button>`:''}
       <button class="btn" onclick="receiptWhatsApp('${inv.id}')" title="إرسال ملخص الإيصال عبر واتساب">واتساب</button>
       <button class="btn btn-primary" onclick="receiptPrint('${inv.id}')">${ICON_PRINT}طباعة</button>`,
     onMount:function(){ posRenderPreview(inv.id); }
@@ -3211,15 +3215,69 @@ function posTodayHtml(){
     </tbody></table></div>`;
 }
 
+
+/* ================= الفاتورة المبدئية (Proforma) ================= */
+let PF_FROM=null;
+function isQuoteLike(i){ return i.type==='quote'||i.type==='proforma'; }
+function pfDays(){ return Math.max(1,Number(DB.settings.proformaDays)||7); }
+function pfCreate(kind,state,items,t,walk,extra){
+  const today=todayStr();
+  const inv={ id:uid(), code:nextCode('PRO','proforma'), type:'proforma', pfKind:kind, status:'proforma',
+    customerId:state.customerId||null, walkIn:walk, engineerId:null, techName:(extra&&extra.techName)||'',
+    items, discountPct:0, discountAmt:t.disc, taxPct:posTax(), taxAmt:t.taxAmt, amount:Math.round(t.total*100)/100, paidAmount:0, tendered:0,
+    method:state.method||'cash', date:today, time:new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),
+    validUntil:addDays(today,pfDays()), notes:(state.notes||'').trim(), createdAt:today,
+    orderDue:(extra&&extra.orderDue)||'', pfState:JSON.parse(JSON.stringify(state)) };
+  if(isDesign()) inv.division='design';
+  DB.invoices.push(inv); saveDB(); return inv;
+}
+function pfLines(arr){ return arr.map(l=>({desc:(l.desc||'').trim(),qty:posNum(l.qty),price:posNum(l.price),itemId:null})).filter(l=>l.desc); }
+function posProforma(){
+  const items=pfLines(POS.lines); if(!items.length){ toast('أضف خدمة أو بنداً واحداً على الأقل','err'); return; }
+  const t=posTotals(); const eng=POS.engineerId?byId(DB.engineers,POS.engineerId):null;
+  const inv=pfCreate('pos',POS,items,t,{name:POS.name.trim(),phone:POS.phone.trim(),device:POS.device.trim(),fault:POS.fault.trim()},{techName:eng?eng.name:''});
+  render(); posDoneModal(inv.id,false,true);
+}
+function sellProforma(){
+  const items=SELL.lines.map(l=>({desc:(l.desc||'').trim(),qty:posNum(l.qty),price:posNum(l.price),cost:posNum(l.cost),itemId:null,kind:l.kind||'other',serial:(l.serial||'').trim()})).filter(l=>l.desc);
+  if(!items.length){ toast('أضف صنفاً واحداً على الأقل','err'); return; }
+  const t=sellTotals(); const eng=SELL.engineerId?byId(DB.engineers,SELL.engineerId):null;
+  const inv=pfCreate('sell',SELL,items,t,{name:SELL.name.trim(),phone:SELL.phone.trim()},{techName:eng?eng.name:''});
+  render(); posDoneModal(inv.id,false,true);
+}
+function ordProforma(){
+  if(!ORD.name.trim()&&!ORD.customerId){ toast('اكتب اسم العميل','err'); return; }
+  const lines=ORD.lines.map(l=>Object.assign({},l,{qty:ordLineQty(l),desc:(l.desc||'').trim(),price:posNum(l.price),cost:posNum(l.cost)})).filter(l=>l.desc);
+  if(!lines.length){ toast('أضف بنداً واحداً على الأقل','err'); return; }
+  if(lines.some(l=>l.qty<=0)){ toast('تحقق من الكميات والمقاسات','err'); return; }
+  const o={lines,discount:ORD.discount,discType:ORD.discType,taxPct:posTax()}; const t=orderTotals(o);
+  const items=lines.map(l=>({desc:l.desc+(l.spec?' — '+l.spec:'')+(l.unit==='م²'&&l.w&&l.h?' ('+l.w+'×'+l.h+' سم'+(posNum(l.copies)>1?' × '+l.copies:'')+')':''),qty:posNum(l.qty),price:posNum(l.price),cost:posNum(l.cost),kind:l.cat||'design',itemId:null,unit:l.unit}));
+  const des=ORD.designerId?byId(DB.engineers,ORD.designerId):null;
+  const inv=pfCreate('order',ORD,items,t,{name:ORD.name.trim(),phone:(ORD.phone||'').trim()},{techName:des?des.name:'',orderDue:ORD.dueDate||''});
+  render(); posDoneModal(inv.id,false,true);
+}
+function pfConvert(id){
+  const inv=byId(DB.invoices,id); if(!inv||inv.type!=='proforma'||!inv.pfState) return;
+  const st=JSON.parse(JSON.stringify(inv.pfState)); PF_FROM=id; closeModal();
+  if(inv.pfKind==='pos'){ POS=st; navigate('pos'); }
+  else if(inv.pfKind==='sell'){ SELL=st; navigate('sell'); }
+  else { ORD=st; ORD.id=null; navigate('orderNew'); }
+  toast('عدّل ما يلزم ثم أتمم الفاتورة النهائية','ok');
+}
+function pfMarkConverted(newInvId){
+  if(!PF_FROM) return; const pf=byId(DB.invoices,PF_FROM); PF_FROM=null;
+  if(pf&&pf.type==='proforma'){ pf.status='converted'; pf.convertedTo=newInvId; saveDB(); }
+}
+
 /* ---- بيانات الإيصال المشتركة بين كل الأحجام ---- */
-function rcTitle(inv){ return inv.type==='order'?'فاتورة طلب':(inv.type==='sale'?'فاتورة بيع':'إيصال صيانة'); }
+function rcTitle(inv){ return inv.type==='proforma'?'فاتورة مبدئية':inv.type==='order'?'فاتورة طلب':(inv.type==='sale'?'فاتورة بيع':'إيصال صيانة'); }
 function rcData(inv){
   const c=inv.customerId?byId(DB.customers,inv.customerId):null; const w=inv.walkIn||{};
   const paid=DB.payments.filter(p=>p.invoiceId===inv.id).reduce((s,p)=>s+Number(p.amount||0),0);
   return {
     name:c?c.name:(w.name||'زبون عابر'), phone:(c&&c.phone)||w.phone||'', device:w.device||'', fault:w.fault||'', tech:inv.techName||'',
     paid, remaining:Math.max(0,Number(inv.amount||0)-paid), change:Math.max(0,Number(inv.tendered||0)-Number(inv.amount||0)),
-    footer:DB.settings.receiptFooter||'شكراً لتعاملكم معنا', terms:inv.type==='order'?(DB.settings.orderTerms||ORDER_TERMS):(DB.settings.receiptTerms==null?POS_DEFAULT_TERMS:DB.settings.receiptTerms),
+    footer:DB.settings.receiptFooter||'شكراً لتعاملكم معنا', terms:inv.type==='proforma'?'':inv.type==='order'?(DB.settings.orderTerms||ORDER_TERMS):(DB.settings.receiptTerms==null?POS_DEFAULT_TERMS:DB.settings.receiptTerms),
     logoColor:divLogoUri(invDiv(inv),false), logoBw:divLogoUri(invDiv(inv),true), method:paymentMethodLabel(inv.method)
   };
 }
@@ -3252,9 +3310,9 @@ function rcpThermal(inv,d,size){
     ${inv.discountAmt?row('خصم','- '+fmtMoney(inv.discountAmt)):''}
     ${inv.taxAmt?row('ضريبة ('+inv.taxPct+'%)',fmtMoney(inv.taxAmt)):''}
     ${row('الإجمالي',fmtMoney(inv.amount),'font-size:'+(s.t-1)+'px;font-weight:800;')}
-    ${row('المدفوع ('+escapeHtml(d.method)+')',fmtMoney(d.paid))}
+    ${inv.type==='proforma'?`${sep}<div style="text-align:center;font-weight:700;">صالحة حتى ${fmtDate(inv.validUntil)}</div><div style="text-align:center;font-size:${s.fs-1}px;">فاتورة مبدئية — ليست مستنداً نهائياً ولا إيصال دفع</div>`:`${row('المدفوع ('+escapeHtml(d.method)+')',fmtMoney(d.paid))}
     ${d.remaining>0?row('المتبقي',fmtMoney(d.remaining),'font-weight:700;'):''}
-    ${d.change>0?row('الباقي للزبون',fmtMoney(d.change)):''}
+    ${d.change>0?row('الباقي للزبون',fmtMoney(d.change)):''}`}
     ${inv.warrantyEnd?`${sep}<div style="text-align:center;font-weight:700;">${inv.type==='sale'?'ضمان البيع':'ضمان الصيانة'} حتى ${fmtDate(inv.warrantyEnd)}</div>`:''}
     ${inv.notes?`${sep}<div>${escapeHtml(inv.notes)}</div>`:''}
     ${sep}
@@ -3291,6 +3349,7 @@ function rcpDoc(inv,d,size){
     </table>
     <div style="display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-top:${big?14:9}px;">
       <div style="flex:1;font-size:${fs-1.5}px;">
+        ${inv.type==='proforma'?`<div style="border:1.5px dashed #C2295A;border-radius:6px;padding:7px 10px;margin-bottom:8px;"><b>صالحة حتى ${fmtDate(inv.validUntil)}</b> — فاتورة مبدئية وليست مستنداً نهائياً ولا إيصال دفع. الأسعار والتوفر قابلان للتغيير بعد انتهاء الصلاحية.</div>`:''}
         ${inv.warrantyEnd?`<div style="border:1.5px solid #0C053B;border-radius:6px;padding:7px 10px;margin-bottom:8px;"><b>${inv.type==='sale'?'ضمان البيع':'ضمان الصيانة'}:</b> ${inv.warrantyDays} يوم — حتى ${fmtDate(inv.warrantyEnd)}</div>`:''}
         ${inv.notes?`<div style="margin-bottom:8px;"><b>ملاحظات:</b> ${escapeHtml(inv.notes)}</div>`:''}
         ${d.terms?`<div style="color:#555;"><b>الشروط:</b> ${escapeHtml(d.terms)}</div>`:''}
@@ -3300,15 +3359,15 @@ function rcpDoc(inv,d,size){
         ${inv.discountAmt?trow('خصم','- '+fmtMoney(inv.discountAmt)):''}
         ${inv.taxAmt?trow('ضريبة ('+inv.taxPct+'%)',fmtMoney(inv.taxAmt)):''}
         ${trow('الإجمالي','<b>'+fmtMoney(inv.amount)+'</b>','border-top:2px solid #0C053B;margin-top:3px;padding-top:6px;font-size:'+(fs+3)+'px;')}
-        ${trow('المدفوع ('+escapeHtml(d.method)+')',fmtMoney(d.paid))}
-        ${d.remaining>0?trow('المتبقي','<b>'+fmtMoney(d.remaining)+'</b>','color:#C2295A;'):''}
-        ${d.change>0?trow('الباقي للزبون',fmtMoney(d.change)):''}
+        ${inv.type==='proforma'?'':trow('المدفوع ('+escapeHtml(d.method)+')',fmtMoney(d.paid))}
+        ${inv.type!=='proforma'&&d.remaining>0?trow('المتبقي','<b>'+fmtMoney(d.remaining)+'</b>','color:#C2295A;'):''}
+        ${inv.type!=='proforma'&&d.change>0?trow('الباقي للزبون',fmtMoney(d.change)):''}
       </div>
     </div>
-    <div style="display:flex;justify-content:space-between;gap:30px;margin-top:${big?44:26}px;">
+    ${inv.type==='proforma'?'':`<div style="display:flex;justify-content:space-between;gap:30px;margin-top:${big?44:26}px;">
       <div style="flex:1;border-top:1px solid #333;padding-top:4px;text-align:center;">توقيع الزبون</div>
       <div style="flex:1;border-top:1px solid #333;padding-top:4px;text-align:center;">${inv.type==='order'?'توقيع المستلم':(inv.type==='sale'?'توقيع / ختم البائع':'توقيع / ختم الفني')}</div>
-    </div>
+    </div>`}
     <div style="text-align:center;margin-top:${big?24:14}px;color:#555;">${escapeHtml(d.footer)}</div>
   </div>`;
 }
@@ -3407,6 +3466,7 @@ function posEditServices(){
       <div class="field"><label>ضريبة / رسوم على الإيصال %</label><input id="f_taxPct" type="number" min="0" step="any" value="${posTax()||''}" placeholder="0 = بدون"></div>
     </div>
     <div class="field"><label>حجم الطباعة الافتراضي</label><div class="pos-sizes" style="margin:0;">${posSizeBtns()}</div></div>
+    <div class="field"><label>صلاحية الفاتورة المبدئية (أيام)</label><input id="f_proformaDays" type="number" min="1" value="${pfDays()}"></div>
     <div class="field"><label>عبارة أسفل الإيصال</label><input id="f_receiptFooter" value="${escapeHtml(DB.settings.receiptFooter||'شكراً لتعاملكم معنا')}"></div>
     <div class="field"><label>الشروط (تظهر في A5 / A4)</label><textarea id="f_receiptTerms" rows="2">${escapeHtml(DB.settings.receiptTerms==null?POS_DEFAULT_TERMS:DB.settings.receiptTerms)}</textarea></div>
     <div class="field"><label>شعار الشركة (اختياري)</label>
@@ -3449,6 +3509,7 @@ function posSaveServices(){
   const list=[...document.querySelectorAll('#pos-svc-rows .svc-row')].map(r=>({name:r.querySelector('.svc-name').value.trim(), price:posNum(r.querySelector('.svc-price').value)})).filter(s=>s.name);
   DB.settings.posServices=list; syncMaintServices(list);
   DB.settings.receiptFooter=document.getElementById('f_receiptFooter').value.trim();
+  DB.settings.proformaDays=Math.max(1,Number(document.getElementById('f_proformaDays').value)||7);
   DB.settings.receiptTerms=document.getElementById('f_receiptTerms').value.trim();
   DB.settings.warrantyDays=Math.max(0,posNum(document.getElementById('f_warrantyDays').value));
   DB.settings.taxPct=Math.max(0,posNum(document.getElementById('f_taxPct').value));
@@ -3510,7 +3571,7 @@ function monthKey(d){ return dateOnly(d).slice(0,7); }
 function normModel(s){ return String(s||'').split(/[—–|،,]| - /)[0].trim().replace(/\s+/g,' '); }
 
 /* ---------- الفواتير والبنود ---------- */
-function isRevenueInvoice(inv){ return inv.type!=='quote' && inv.status!=='cancelled' && (RDIV==='all'||invDiv(inv)===RDIV); }
+function isRevenueInvoice(inv){ return !isQuoteLike(inv) && inv.status!=='cancelled' && (RDIV==='all'||invDiv(inv)===RDIV); }
 function invNet(inv){ return Number(inv.amount||0)-Number(inv.taxAmt||0); }
 function invSubtotal(inv){ return sum(inv.items||[],l=>Number(l.qty||0)*Number(l.price||0)); }
 function invFactor(inv){ const s=invSubtotal(inv); return s>0? invNet(inv)/s : 1; }
@@ -3959,6 +4020,7 @@ function renderSell(){
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-primary pos-done" onclick="sellComplete(true)">${ICON_PRINT}إتمام وطباعة</button>
           <button class="btn" onclick="sellComplete(false)">إتمام فقط</button>
+          <button class="btn" onclick="sellProforma()" title="فاتورة مبدئية دون تسجيل بيع أو خصم مخزون">فاتورة مبدئية</button>
           <button class="btn" onclick="sellHold()">تعليق</button>
           <button class="btn btn-ghost" onclick="sellClear()">مسح</button>
         </div>
@@ -4069,6 +4131,7 @@ function sellComplete(print){
   DB.invoices.push(inv);
   if(paidApplied>0) DB.payments.push({id:uid(),code:nextCode('PAY','payment'),invoiceId:inv.id,amount:paidApplied,method:SELL.method,date:today,note:'بيع مباشر'});
   for(const id in need){ const it=byId(DB.inventory,id); if(it){ it.qty=Number(it.qty)-need[id]; DB.movements.push({id:uid(),itemId:id,type:'out',qty:need[id],reason:'بيع مباشر '+inv.code,refType:'invoice',refId:inv.id,date:today}); } }
+  pfMarkConverted(inv.id);
   saveDB(); sellReset(); render(); posDoneModal(inv.id,print,true);
 }
 function sellTodayHtml(){
@@ -4701,7 +4764,7 @@ function renderOrderForm(){
           <div class="pos-row sell-margin"><span>الربح التقديري <span class="hint-q" title="سعر البيع − التكلفة التقديرية المسجلة في قائمة الأسعار. للاطلاع الداخلي ولا يُطبع.">?</span></span><b id="ord-margin">—</b></div>
         </div>
         <div class="field" style="margin-top:10px;"><textarea rows="2" placeholder="ملاحظات الطلب: ألوان الهوية، روابط الملفات، تعليمات خاصة..." oninput="ORD.notes=this.value">${escapeHtml(ORD.notes)}</textarea></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary pos-done" onclick="ordSave(true)">${ICON_PRINT}حفظ وطباعة الفاتورة</button><button class="btn" onclick="ordSave(false)">حفظ فقط</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary pos-done" onclick="ordSave(true)">${ICON_PRINT}حفظ وطباعة الفاتورة</button><button class="btn" onclick="ordSave(false)">حفظ فقط</button><button class="btn" onclick="ordProforma()" title="فاتورة مبدئية دون إنشاء طلب">فاتورة مبدئية</button></div>
       </div>
     </div>`;
 }
@@ -4759,6 +4822,7 @@ function ordSave(print){
   orderSyncInvoice(o);
   const dep=Math.max(posNum(ORD.deposit),0);
   if(isNew&&dep>0){ DB.payments.push({id:uid(),code:nextCode('PAY','payment'),invoiceId:o.invoiceId,amount:Math.min(dep,o.lines.length?orderTotals(o).total:dep),method:ORD.method||'cash',date:today,note:'عربون'}); orderSyncStatus(o); }
+  pfMarkConverted(o.invoiceId);
   saveDB(); ordReset(); navigate('orderDetail',o.id); toast('تم حفظ الطلب '+o.code,'ok');
   if(print) posDoneModal(o.invoiceId,false,true);
 }
@@ -4880,7 +4944,7 @@ function renderDesignDashboard(){
   const live=DB.orders.filter(o=>ACTIVE_STAGES.includes(o.stage)); const today=todayStr();
   const late=live.filter(orderLate); const proof=live.filter(o=>o.stage==='proof'); const ready=live.filter(o=>o.stage==='ready');
   const dueToday=live.filter(o=>o.dueDate===today);
-  const invToday=DB.invoices.filter(i=>invDiv(i)==='design'&&i.date===today&&i.status!=='cancelled');
+  const invToday=DB.invoices.filter(i=>invDiv(i)==='design'&&i.date===today&&i.status!=='cancelled'&&!isQuoteLike(i));
   const owed=sum(DB.orders.filter(orderLive),orderBalance);
   const stageRows=ACTIVE_STAGES.map(k=>({l:stageLabel(k),v:live.filter(o=>o.stage===k).length,c:k==='printing'?'bad':''}));
   const upcoming=live.slice().sort((a,b)=>(a.dueDate||'')<(b.dueDate||'')?-1:1).slice(0,6);
@@ -4963,11 +5027,14 @@ var SYNC_DEVK='inkman_dev_v1';
 function syncDevLoad(){ let d={}; try{ d=JSON.parse(localStorage.getItem(SYNC_DEVK)||'{}'); }catch(e){} if(!d.dev) d.dev='d'+Math.random().toString(36).slice(2,10)+Date.now().toString(36); if(!d.secret) d.secret=Array.from(crypto.getRandomValues(new Uint8Array(18))).map(x=>x.toString(16).padStart(2,'0')).join(''); try{ localStorage.setItem(SYNC_DEVK,JSON.stringify(d)); }catch(e){} return d; }
 function syncStateKey(){ return SYNC_KEY+(isDesign()?'_design':''); }
 function syncNs(){ return isDesign()?'design':'maint'; }
+/* إعداد الخادم السحابي الافتراضي: يتصل به كل جهاز تلقائياً أول مرة (يمكن تغييره أو إيقافه من الإعدادات) */
+var INKMAN_CLOUD={server:'https://inkman.khalidtmbal8.workers.dev',key:'123456123456G'};
 function syncLoadState(){
   let o={}; try{ o=JSON.parse(localStorage.getItem(syncStateKey())||'{}'); }catch(e){}
   const s=Object.assign({server:'',key:'',tag:'',cursor:0,snap:{},mod:{},last:0,state:'off',err:'',v:0},o);
   if(s.v!==2){ s.v=2; s.cursor=0; s.snap={}; s.mod={}; s.first=0; }   /* قاعدة بيانات مستقلة لكل قسم: إعادة ربط نظيفة */
   const d=syncDevLoad(); s.dev=d.dev; s.secret=d.secret; s.admin=d.admin||'';
+  if(!s.server && !s.cloudOff && INKMAN_CLOUD.server){ s.server=INKMAN_CLOUD.server; s.key=INKMAN_CLOUD.key||''; if(!s.tag) s.tag=syncRandTag(); }
   if(!s.server && /^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname)){
     s.server=location.origin; if(!s.tag && !/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) s.tag=syncRandTag();
   }
@@ -5012,10 +5079,17 @@ function syncUrl(p){ let s=String(SYNC.server||'').trim().replace(/\/+$/,''); if
 function syncHeaders(){ const h={'Content-Type':'application/json'}; if(SYNC.key) h['X-Key']=SYNC.key; if(SYNC.admin) h['X-Admin']=SYNC.admin; return h; }
 async function syncFetch(path,opt){
   if(location.protocol==='https:' && /^http:/.test(syncUrl(''))) throw new Error('هذه النسخة المستضافة (https) لا تتصل بالخادم المحلي. استخدم تطبيق ويندوز أو افتح عنوان الخادم المحلي مباشرة.');
-  const ctl=(typeof AbortController!=='undefined')?new AbortController():null; const t=ctl?setTimeout(()=>ctl.abort(),20000):0;
-  try{ const r=await fetch(syncUrl(path),Object.assign({headers:syncHeaders(),signal:ctl&&ctl.signal},opt||{})); if(r.status===401) throw new Error('مفتاح الأمان غير صحيح');
-    if(r.status===403) throw new Error('هذا الجهاز غير مطابق لهويته المسجلة في الخادم'); if(!r.ok) throw new Error('خطأ '+r.status); return r; }
-  finally{ if(t) clearTimeout(t); }
+  let t=0; const to=new Promise((_,rej)=>{ t=setTimeout(()=>{ const e=new Error('انتهت مهلة الاتصال'); e.name='AbortError'; rej(e); },20000); });
+  try{ const r=await Promise.race([fetch(syncUrl(path),Object.assign({headers:syncHeaders()},opt||{})),to]);
+    if(r.ok) return r;
+    let tx=''; try{ tx=(await r.text()).slice(0,200); }catch(e){}
+    if(r.status===401) throw new Error(/device/.test(tx)?'هوية الجهاز مرفوضة':'مفتاح الأمان غير صحيح — تأكد أنه نفس قيمة SYNC_KEY في Cloudflare');
+    if(r.status===403) throw new Error('هذا الجهاز غير مطابق لهويته المسجلة في الخادم');
+    if(/SYNC_KEY/.test(tx)) throw new Error('لم يُضف المتغير السري SYNC_KEY في Cloudflare (Settings ← Variables and Secrets)');
+    if(/binding DB/i.test(tx)) throw new Error('لم يُربط قاعدة D1 باسم DB (Worker ← Settings ← Bindings)');
+    if(/1101|1102|error code/i.test(tx)) throw new Error('خطأ داخل كود الـ Worker — الصق ملف worker.js الجديد كاملاً ثم Deploy ('+r.status+')');
+    throw new Error('خطأ من الخادم '+r.status+(tx?': '+tx.replace(/<[^>]+>/g,' ').trim().slice(0,120):'')); }
+  finally{ clearTimeout(t); }
 }
 async function syncRound(push,force){
   const ns=syncNs(), pre=ns+':';
@@ -5028,9 +5102,9 @@ async function syncRound(push,force){
   if(res.rejected&&res.rejected.length){ SYNC.rejN=(SYNC.rejN||0)+res.rejected.length; }
   SYNC.cursor=res.seq||SYNC.cursor; return {n,more:!!res.more};
 }
-var SYNC_BUSY=false, SYNC_T=0, SYNC_STAMP_T=0;
+var SYNC_AGAIN=false, SYNC_BUSY=false, SYNC_T=0, SYNC_STAMP_T=0;
 async function syncNow(manual){
-  if(!SYNC.server||SYNC_BUSY) return; if(!manual && navigator.onLine===false){ syncState('offline'); return; }
+  if(!SYNC.server) return; if(SYNC_BUSY){ if(manual) SYNC_AGAIN=true; return; } if(!manual && navigator.onLine===false){ syncState('offline'); return; }
   SYNC_BUSY=true; syncState('busy'); let got=0;
   try{
     if(!SYNC.first){ for(let g=0;g<500;g++){ const r=await syncRound([],true); got+=r.n; if(!r.more) break; } SYNC.first=1; }   // أول اتصال: اجلب بيانات الخادم أولاً
@@ -5039,9 +5113,9 @@ async function syncNow(manual){
     if(SYNC.rejN){ try{ toast(SYNC.rejN+' تعديل لم يُقبل: هذه السجلات أنشأها جهاز آخر ولا يمكن تعديلها أو حذفها من هذا الجهاز','err'); }catch(e){} SYNC.rejN=0; }
     if(got>0){ _saveDB_raw(); syncRefresh(); }
   }catch(e){
-    SYNC.err=(e&&e.name==='AbortError')?'انتهت مهلة الاتصال':(e&&e.message&&!/Failed to fetch|NetworkError|Load failed/.test(e.message)?e.message:'');
+    SYNC.err=(e&&e.name==='AbortError')?'انتهت مهلة الاتصال':(e&&e.message&&!/Failed to fetch|NetworkError|Load failed/.test(e.message)?e.message:(navigator.onLine===false?'':'تعذر الوصول إلى الخادم — تحقق من الرابط ومن الإنترنت'));
     syncState(SYNC.err?'err':'offline');
-  }finally{ SYNC_BUSY=false; syncSave(); renderSyncPanelStatus(); }
+  }finally{ SYNC_BUSY=false; syncSave(); renderSyncPanelStatus(); if(SYNC_AGAIN){ SYNC_AGAIN=false; setTimeout(()=>syncNow(true),50); } }
 }
 function syncRefresh(){
   try{ renderSidebar(); }catch(e){}
@@ -5079,6 +5153,8 @@ function syncPanelHtml(){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px;">
       <button class="btn btn-primary" onclick="syncConnect()">${ICON_CHECK}حفظ واتصال</button>
       <button class="btn" onclick="syncNow(true)">مزامنة الآن</button>
+      <button class="btn" onclick="syncDiag()">اختبار الاتصال</button>
+      ${SYNC.admin?'<button class="btn" onclick="syncClaim()" title="مفيد بعد مسح بيانات المتصفح: تنقل ملكية كل سجلات هذا القسم إلى هذا الجهاز">استلام ملكية كل السجلات</button>':''}
             <button class="btn" onclick="syncDisconnect()">إيقاف المزامنة</button>
     </div>
     <div id="sy_status" style="font-size:13px;"></div><div id="sy_info" class="muted" style="font-size:12.5px;margin-top:6px;"></div></div>`;
@@ -5095,13 +5171,29 @@ async function syncInfo(){
     el.innerHTML='الخادم متصل — السجلات المركزية: '+j.records;
   }catch(e){ el.textContent=''; }
 }
+async function syncDiag(){
+  const el=document.getElementById('sy_info'); if(!el) return; const L=[]; const out=()=>{ el.innerHTML=L.join('<br>'); };
+  SYNC.server=(document.getElementById('sy_server')||{value:SYNC.server}).value.trim()||SYNC.server; SYNC.key=(document.getElementById('sy_key')||{value:SYNC.key}).value.trim();
+  L.push('الرابط: <b dir="ltr">'+escapeHtml(syncUrl(''))+'</b>'); L.push('الصفحة تعمل من: <b dir="ltr">'+escapeHtml(location.protocol+'//'+(location.host||'ملف محلي'))+'</b>'); out();
+  try{ const r=await Promise.race([fetch(syncUrl('/')),new Promise((_,j)=>setTimeout(()=>j(new Error('مهلة')),12000))]); const t=await r.text(); L.push('1) الوصول للخادم: '+(r.ok?'نجح — '+escapeHtml(t.slice(0,60)):'فشل '+r.status)); }catch(e){ L.push('1) الوصول للخادم: <b>فشل</b> — '+escapeHtml(e.message)+'. إن كنت تفتح الصفحة من معاينة داخل تطبيق أو محرر ملفات فافتحها من المتصفح مباشرة أو من رابط GitHub.'); out(); return; }
+  out();
+  try{ const r=await syncFetch('/api/info'); const j=await r.json(); L.push('2) المفتاح وقاعدة البيانات: <b>سليمة</b> — السجلات المركزية: '+j.records); }catch(e){ L.push('2) المفتاح وقاعدة البيانات: <b>'+escapeHtml(e.message)+'</b>'); out(); return; }
+  out();
+  try{ const r=await syncFetch('/api/sync',{method:'POST',body:JSON.stringify({since:0,ns:'diag',device:SYNC.dev,secret:SYNC.secret,changes:[]})}); await r.json(); L.push('3) المزامنة: <b>سليمة</b> — اضغط «مزامنة الآن».'); }catch(e){ L.push('3) المزامنة: <b>'+escapeHtml(e.message)+'</b>'); }
+  out();
+}
+async function syncClaim(){
+  if(!confirm('سيصبح هذا الجهاز مالك كل سجلات قسم '+divName()+' في الخادم، ويستطيع تعديلها وحدها بعد ذلك. متابعة؟')) return;
+  try{ const r=await syncFetch('/api/claim',{method:'POST',body:JSON.stringify({ns:syncNs(),device:SYNC.dev,secret:SYNC.secret})}); await r.json(); toast('تم: هذا الجهاز هو مالك كل السجلات'); }
+  catch(e){ toast(/admin|403/.test(e.message)?'مفتاح المدير غير صحيح أو غير مضبوط في الخادم (ADMIN_KEY)':e.message,'err'); }
+}
 function syncConnect(){
   SYNC.server=document.getElementById('sy_server').value.trim(); SYNC.key=document.getElementById('sy_key').value.trim(); SYNC.admin=(document.getElementById('sy_admin')||{value:''}).value.trim(); SYNC.tag=document.getElementById('sy_tag').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(SYNC.server && !SYNC.tag && !/^(127\.0\.0\.1|localhost)/.test(SYNC.server.replace(/^https?:\/\//,''))){ SYNC.tag=syncRandTag(); const t=document.getElementById('sy_tag'); if(t) t.value=SYNC.tag; }
-  syncSave(); syncState('offline'); syncNow(true);
+  SYNC.cloudOff=0; syncSave(); syncState('offline'); syncNow(true);
 }
 function syncUseLocal(){ document.getElementById('sy_server').value='127.0.0.1:8787'; document.getElementById('sy_tag').value=''; syncConnect(); }
-function syncDisconnect(){ SYNC.server=''; SYNC.cursor=0; SYNC.first=0; SYNC.snap={}; SYNC.mod={}; syncSave(); syncState('off'); renderSyncPanelStatus(); toast('تم إيقاف المزامنة على هذا الجهاز'); }
+function syncDisconnect(){ SYNC.cloudOff=1; SYNC.server=''; SYNC.cursor=0; SYNC.first=0; SYNC.snap={}; SYNC.mod={}; syncSave(); syncState('off'); renderSyncPanelStatus(); toast('تم إيقاف المزامنة على هذا الجهاز'); }
 setTimeout(()=>{ if(SYNC.server){ syncState('offline'); syncNow(); } },1200);
 
 
