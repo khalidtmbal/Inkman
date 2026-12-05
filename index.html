@@ -1113,7 +1113,7 @@ const NAV = [
     {key:'dashboard', label:'الرئيسية', icon:ICON_HOME},
   ]},
   {group:'نقطة البيع', items:[
-    {key:'sell', label:'نقطة البيع', icon:ICON_INVOICE},
+    {key:'sell', label:'بيع من المخزون', icon:ICON_INVOICE},
     {key:'pos', label:'إيصال صيانة سريع', icon:ICON_CASH},
   ]},
   {group:'العملاء والأجهزة', items:[
@@ -2012,7 +2012,7 @@ function saveTicket(id){
   else{ const nt={id:uid(), code:nextCode('TKT','ticket'), status:'new', engineerId:null, createdAt:new Date().toISOString().slice(0,16), partsUsed:[], ...data}; DB.tickets.push(nt); saveDB(); closeModal(); toast('تم إنشاء التذكرة','ok'); navigate('ticketDetail', nt.id); }
 }
 function deleteTicket(id){
-  confirmBox('حذف هذه التذكرة نهائياً؟', ()=>{ DB.tickets=DB.tickets.filter(x=>x.id!==id); saveDB(); toast('تم الحذف','ok'); navigate('tickets'); }, {danger:true, yesLabel:'حذف'});
+  confirmBox('حذف هذه التذكرة نهائياً؟'+(((byId(DB.tickets,id)||{}).status==='completed'&&((byId(DB.tickets,id)||{}).partsUsed||[]).length)?' ستُعاد القطع المستخدمة إلى المخزون.':''), ()=>{ const dt=byId(DB.tickets,id); if(dt&&dt.status==='completed') (dt.partsUsed||[]).forEach(pu=>{ const it=byId(DB.inventory,pu.itemId); if(it){ it.qty=Number(it.qty)+Number(pu.qty); DB.movements.push({id:uid(),itemId:it.id,type:'in',qty:Number(pu.qty),reason:'حذف تذكرة صيانة '+dt.code,refType:'ticket',refId:id,date:todayStr()}); } }); DB.tickets=DB.tickets.filter(x=>x.id!==id); saveDB(); toast('تم الحذف','ok'); navigate('tickets'); }, {danger:true, yesLabel:'حذف'});
 }
 function openAssignEngineerForm(id){
   const engOptions = DB.engineers.filter(e=>e.active!==false).map(e=>`<option value="${e.id}">${escapeHtml(e.name)}</option>`).join('');
@@ -2090,6 +2090,7 @@ function saveTicketCompletion(id){
   const rows=[...document.querySelectorAll('#parts-used-rows .pu-row')];
   const partsUsed=[];
   rows.forEach(r=>{ const itemId=r.querySelector('.pu-item').value; const qty=Number(r.querySelector('.pu-qty').value||0); if(itemId&&qty>0){ const itm=byId(DB.inventory,itemId); partsUsed.push({itemId,qty,price:itm?itm.price:0,cost:itm?itm.cost:0}); } });
+  { const need={}; partsUsed.forEach(pu=>{ need[pu.itemId]=(need[pu.itemId]||0)+pu.qty; }); for(const k in need){ const it=byId(DB.inventory,k); if(it&&need[k]>Number(it.qty)){ toast('الكمية المطلوبة من «'+it.name+'» ('+need[k]+') أكبر من المتوفر ('+it.qty+')','err'); return; } } }
   partsUsed.forEach(pu=>{
     const item=byId(DB.inventory,pu.itemId);
     if(item){ item.qty=Number(item.qty)-pu.qty; DB.movements.push({id:uid(), itemId:pu.itemId, type:'out', qty:pu.qty, reason:'استخدام في تذكرة صيانة '+t.code, refType:'ticket', refId:t.id, date:todayStr()}); }
@@ -2272,8 +2273,8 @@ function renderAdmin(){
   const T={today:0,month:0,monthM:0,monthD:0,collMonth:0,receivable:0,expMonth:0,openOrders:0,openTickets:0,net:0,cost:0,sale:0,profit:0};
   rows.forEach(r=>{ if(!r.st) return; const s=r.st; ['today','month','monthM','monthD','collMonth','receivable','expMonth','openOrders','openTickets','net'].forEach(k=>T[k]+=s[k]); T.cost+=s.stock.t.costVal; T.sale+=s.stock.t.saleVal; T.profit+=s.stock.t.profit; });
   const num=(v)=>fmtMoney(v);
-  return `<div class="page-head"><div><h1>لوحة المدير — كل الفروع</h1><div class="desc">ملخص مجمّع لكل فرع. بيانات كل فرع منفصلة ولا تختلط، وهذه الصفحة للقراءة والمقارنة فقط.</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" onclick="adminRefresh()" id="adm-refresh">تحديث من الخادم</button><button class="btn" onclick="openBranchMgr()">إدارة الفروع</button></div></div>
+  return `<div class="page-head"><div><h1>لوحة المدير — كل الفروع</h1><div class="desc">ملخص مجمّع لكل فرع. بيانات كل فرع منفصلة ولا تختلط، ولنقل مخزون بين الفروع استخدم زر «نقل مخزون».</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" onclick="adminRefresh()" id="adm-refresh">تحديث من الخادم</button><button class="btn" onclick="openTransfer()">نقل مخزون بين الفروع</button><button class="btn" onclick="openBranchMgr()">إدارة الفروع</button></div></div>
     <div class="grid-kpi">
       <div class="kpi-card accent-ok"><div class="lbl">مبيعات اليوم (كل الفروع)</div><div class="val">${num(T.today)}</div></div>
       <div class="kpi-card"><div class="lbl">مبيعات الشهر</div><div class="val">${num(T.month)}</div><div class="sub">الطابعات والأحبار ${num(T.monthM)} — تصميم وطباعة ${num(T.monthD)}</div></div>
@@ -2306,6 +2307,7 @@ function renderInventory(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-primary" onclick="openPrinterInventoryForm()">${ICON_PLUS}إضافة طابعة</button>
         <button class="btn" onclick="openInventoryForm()">${ICON_PLUS}إضافة صنف مخزون</button>
+        ${canTransfer()&&BRANCHES.length>1?`<button class="btn" onclick="openTransfer()">${ICON_REPEAT}نقل بين الفروع</button>`:''}
       </div>
     </div>
     ${stockCardHtml(DB)}
@@ -2336,7 +2338,7 @@ function inventoryTableHtml(){
         <td><b>${escapeHtml(it.name)}</b>${subInfo?`<div class="muted" style="font-size:11px;">${escapeHtml(subInfo)}</div>`:''}${it.sku?`<div class="code-cell">${escapeHtml(it.sku)}</div>`:''}</td><td>${inventoryCatLabel(it.category)}</td>
         <td>${low?pill(it.qty+' '+(it.unit||''),'danger'):escapeHtml(String(it.qty))+' '+escapeHtml(it.unit||'')}</td><td>${it.minQty||0}</td>
         <td>${fmtMoney(it.cost)}</td><td>${fmtMoney(it.price)}</td><td>${fmtMoney(Math.max(0,Number(it.qty)||0)*((Number(it.price)||0)-(Number(it.cost)||0)))}</td>
-        <td><div style="display:flex;gap:2px;justify-content:flex-end;">${iconBtn(ICON_REPEAT,'تعديل كمية',`openStockAdjustForm('${it.id}')`)}${rowActions({edit:`editInventoryItem('${it.id}')`, del:`deleteInventoryItem('${it.id}')`})}</div></td>
+        <td><div style="display:flex;gap:2px;justify-content:flex-end;">${iconBtn(ICON_REPEAT,'تعديل كمية',`openStockAdjustForm('${it.id}')`)}${canTransfer()&&BRANCHES.length>1?iconBtn(ICON_ARROW,'نقل إلى فرع آخر',`openTransfer('${it.id}')`):''}${rowActions({edit:`editInventoryItem('${it.id}')`, del:`deleteInventoryItem('${it.id}')`})}</div></td>
       </tr>`;
     }).join('')}
   </tbody></table></div>`;
@@ -2488,6 +2490,7 @@ function renderSales(){
         <button class="btn btn-primary" onclick="openInvoiceForm()">${ICON_PLUS}مستند جديد</button>
       </div>
     </div>
+    ${salesTabs()}
     <div class="table-toolbar">
       <input id="inv-search2" type="text" placeholder="بحث بالكود أو اسم العميل..." oninput="renderSalesTable()" style="min-width:220px;">
       <select id="inv-filter-type" onchange="renderSalesTable()"><option value="">كل الأنواع</option><option value="quote">عرض سعر</option><option value="invoice">فاتورة</option><option value="cashSale">بيع نقدي</option><option value="creditSale">بيع آجل</option><option value="proforma">فاتورة مبدئية</option><option value="receipt">إيصال صيانة</option><option value="sale">بيع مباشر</option><option value="order">فاتورة طلب</option></select>
@@ -2508,7 +2511,7 @@ function salesTableHtml(){
   }).filter(i=>{
     const c=byId(DB.customers,i.customerId);
     const matchQ=!q||i.code.toLowerCase().includes(q)||invCustomerName(i).toLowerCase().includes(q);
-    const matchT=!typeF||i.type===typeF;
+    const matchT=(!typeF||i.type===typeF)&&(SALES_TAB==='all'||(SALES_GROUPS[SALES_TAB]||[]).indexOf(i.type)>=0);
     const matchS=!statusF||i.eff===statusF;
     return matchQ&&matchT&&matchS;
   }).sort((a,b)=>(b.date||'')<(a.date||'')?-1:1);
@@ -4280,7 +4283,7 @@ document.addEventListener('keydown',function(e){ if(currentRoute==='sell' && e.c
    الإحصائيات والتقارير والتنبؤ
    ===================================================================== */
 function rptDiv(){ return curDiv(); }
-function rptTabs(){ const d=rptDiv(); return [['overview','نظرة عامة'],['sales','المبيعات'],...(d!=='design'?[['maint','الصيانة']]:[]),...(d!=='maint'?[['design','الطلبات والتصميم']]:[]),...(d!=='design'?[['tech','الموظفون والجودة']]:[]),['finance','الأرباح والمالية'],['forecast','التوقعات']]; }
+function rptTabs(){ const d=rptDiv(); return [['overview','نظرة عامة'],['sales','المبيعات'],...(d!=='design'?[['maint','الصيانة']]:[]),...(d!=='maint'?[['design','الطلبات والتصميم']]:[]),['stock','حصر المخزون'],...(d!=='design'?[['tech','الموظفون والجودة']]:[]),['finance','الأرباح والمالية'],['forecast','التوقعات']]; }
 const RPT_TABS_OLD=[['overview','نظرة عامة'],['sales','المبيعات'],['maint','الصيانة'],['tech','الموظفون والجودة'],['finance','الأرباح والمالية'],['forecast','التوقعات']];
 function why(title,html){ return `<details class="why"><summary title="شرح طريقة الحساب">؟</summary><div class="why-body"><b>${title}</b>${html}</div></details>`; }
 function kpiCard(label,value,d,sub,explain){
@@ -4341,7 +4344,7 @@ function rptTab(t){ RPT.tab=t; render(); }
 function rptPeriod(p){ RPT.period=p; render(); }
 function rptBody(){
   RDIV=rptDiv(); const r=rptRange(); const M=compute(r.from,r.to); const P=r.all?null:compute(r.pfrom,r.pto);
-  const fn={design:rptDesign,overview:rptOverview,sales:rptSales,maint:rptMaint,tech:rptTech,finance:rptFinance,forecast:rptForecast}[RPT.tab]||rptOverview;
+  const fn={stock:rptStock,design:rptDesign,overview:rptOverview,sales:rptSales,maint:rptMaint,tech:rptTech,finance:rptFinance,forecast:rptForecast}[RPT.tab]||rptOverview;
   let out; try{ out=fn(M,P,r); }finally{ RDIV='all'; _jc=null; } return out;
 }
 function rptPrint(){
@@ -4572,15 +4575,19 @@ function divLogoUri(d,bw){ return (d||curDiv())==='design'?(DB.settings.logoDesi
 function invBrandSub(inv){ return [invDiv(inv)==='design'?'للتصميم والطباعة':'',BRANCHES.length>1?escapeHtml(brName(curBr())):''].filter(Boolean).join(' — '); }
 
 /* ---- بوابة الدخول ---- */
-var GATE_BR=null, UNLOCKED=new Set();
+var GATE_BR=null, GATE_STEP=1, UNLOCKED=new Set();
+function brHue(id){ let h=0; String(id).split('').forEach(c=>{ h=(h*31+c.charCodeAt(0))%360; }); return h; }
 if(UI.adminPin&&!UI.locks){ UI.locks={'route:admin':UI.adminPin,'brmgr':UI.adminPin}; delete UI.adminPin; saveUI(); }
 function gateBranches(){ return (UI.lockBr&&BRANCHES.some(b=>b.id===UI.lockBr))?BRANCHES.filter(b=>b.id===UI.lockBr):BRANCHES; }
 function gateHtml(){
   const gb=gateBranches(); GATE_BR=(GATE_BR&&gb.some(b=>b.id===GATE_BR))?GATE_BR:(gb.some(b=>b.id===curBr())?curBr():gb[0].id);
   const last=curDiv();
+  if(gb.length>1&&GATE_STEP===1) return `<div class="gate-inner"><div class="gate-brand"><div class="wordmark gate-wm">${wordmarkHtml('INK MAN')}</div><div class="gate-sub">الخطوة 1 من 2 — اختر الفرع</div></div>
+    <div class="gate-cards">${gb.map(b=>`<button class="gate-card" style="border-top:4px solid hsl(${brHue(b.id)} 70% 55%)" onclick="gateBr('${b.id}')"><div class="gc-name">${escapeHtml(b.name)}</div><div class="gc-desc">${b.id===curBr()?'الفرع الحالي':''}</div><span class="gc-go">متابعة</span></button>`).join('')}</div>
+    <div class="gate-tools"><button class="gate-link" onclick="gateAdmin()">لوحة المدير (كل الفروع)</button><button class="gate-link" onclick="gateBrMgr()">إدارة الفروع</button></div></div>`;
   return `<div class="gate-inner">
-    <div class="gate-brand"><div class="wordmark gate-wm">${wordmarkHtml('INK MAN')}</div><div class="gate-sub">${gb.length>1?'اختر الفرع ثم القسم':'اختر القسم الذي تريد العمل فيه'}</div></div>
-    ${gb.length>1?`<div class="gate-brs">${gb.map(b=>`<button class="gate-br ${b.id===GATE_BR?'on':''}" onclick="gateBr('${b.id}')">${escapeHtml(b.name)}</button>`).join('')}</div>`:`<div class="gate-brs"><span class="gate-br on">${escapeHtml(brName(GATE_BR))}</span></div>`}
+    <div class="gate-brand"><div class="wordmark gate-wm">${wordmarkHtml('INK MAN')}</div><div class="gate-sub">${gb.length>1?'الخطوة 2 من 2 — اختر القسم':'اختر القسم الذي تريد العمل فيه'}</div></div>
+    <div class="gate-brs"><span class="gate-br on" style="border-color:hsl(${brHue(GATE_BR)} 70% 55%)">${escapeHtml(brName(GATE_BR))}</span>${gb.length>1?`<button class="gate-link" onclick="gateBack()">تغيير الفرع</button>`:''}</div>
     <div class="gate-cards">
       <button class="gate-card gc-maint ${last==='maint'?'last':''}" onclick="enterDiv('maint')">
         <div class="gc-art"><img src="${INKMAN_LOGO}" alt=""></div>
@@ -4596,14 +4603,15 @@ function gateHtml(){
     <label class="gate-skip"><input type="checkbox" id="gate-skip" ${UI.skipGate?'checked':''}> ابدأ مباشرة بآخر فرع وقسم في المرات القادمة</label>
   </div>`;
 }
-function gateBr(id){ GATE_BR=id; const g=document.getElementById('gate'); if(g) g.innerHTML=gateHtml(); }
+function gateBack(){ GATE_STEP=1; const g=document.getElementById('gate'); if(g) g.innerHTML=gateHtml(); }
+function gateBr(id){ GATE_BR=id; GATE_STEP=2; const g=document.getElementById('gate'); if(g) g.innerHTML=gateHtml(); }
 function gateAdmin(){ lockAsk(['route:admin'],()=>{ if(GATE_BR&&GATE_BR!==curBr()) switchDiv(curDiv(),GATE_BR); else hideGate(); setTimeout(()=>navigate('admin'),900); }); }
 function gateBrMgr(){ openBranchMgr(); }
 function showGate(){
   let g=document.getElementById('gate'); if(!g){ g=document.createElement('div'); g.id='gate'; document.body.appendChild(g); }
-  GATE_BR=curBr(); g.innerHTML=gateHtml(); setTimeout(()=>g.classList.add('show'),30); setTimeout(()=>g.classList.add('show'),600);
+  GATE_BR=curBr(); GATE_STEP=1; g.innerHTML=gateHtml(); setTimeout(()=>g.classList.add('show'),30); setTimeout(()=>g.classList.add('show'),600);
 }
-document.addEventListener('keydown',function(e){ const g=document.getElementById('gate'); if(!g||!g.classList.contains('show')||document.getElementById('modal-overlay')) return; if(e.key==='1'||e.key==='ArrowRight') enterDiv('maint'); else if(e.key==='2'||e.key==='ArrowLeft') enterDiv('design'); });
+document.addEventListener('keydown',function(e){ const g=document.getElementById('gate'); if(!g||!g.classList.contains('show')||document.getElementById('modal-overlay')) return; if(GATE_STEP===1&&gateBranches().length>1){ const i=Number(e.key)-1; const gb=gateBranches(); if(gb[i]) gateBr(gb[i].id); return; } if(e.key==='1'||e.key==='ArrowRight') enterDiv('maint'); else if(e.key==='2'||e.key==='ArrowLeft') enterDiv('design'); });
 function hideGate(){ const g=document.getElementById('gate'); if(g){ g.classList.remove('show'); setTimeout(()=>{ if(!g.classList.contains('show')) g.remove(); },500); } }
 function enterDiv(d){
   const sk=document.getElementById('gate-skip'); if(sk){ UI.skipGate=sk.checked; saveUI(); }
@@ -4671,6 +4679,7 @@ function switchDivDo(d,br){
 }
 function renderDivChip(){
   const el=document.getElementById('div-chip'); if(!el) return;
+  el.style.borderColor='hsl('+brHue(curBr())+' 70% 55%)'; el.style.borderInlineStartWidth='4px';
   el.innerHTML=`<span class="dc-ic">${isDesign()?designLogoSvg('color'):'<img src="'+INKMAN_LOGO+'" alt="">'}</span><span class="dc-t">${escapeHtml(brName(curBr()))} · ${divName()}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>`;
 }
 
@@ -5668,6 +5677,114 @@ function auditExport(){
   const rows=auditRows(); const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   const csv='﻿'+['التاريخ','الوقت','المستخدم','الفرع','القسم','العملية','المرجع','التفاصيل'].map(esc).join(',')+'\n'+rows.map(e=>[e.date,e.time,e.user,brName(e.br),e.sec,(AUD_ACTS[e.act]||[e.act])[0],e.ref,e.sum].map(esc).join(',')).join('\n');
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download='سجل-العمليات-'+todayStr()+'.csv'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
+}
+
+/* ===================== نقل المخزون بين الفروع + حصر المخزون ===================== */
+AUD_ACTS.transfer=['نقل مخزون','info'];
+function brOps(bid){
+  if(bid===curBr()) return {D:DB,commit:function(){ saveDB(); }};
+  const D=brData(bid)||defaultDB();
+  return {D:D,commit:function(){ localStorage.setItem(brKey(bid),JSON.stringify(D)); }};
+}
+function canTransfer(){ return !usersOn()||isGlobalAdmin(); }
+var TR={from:'',to:'',q:''};
+function openTransfer(itemId){
+  if(!canTransfer()){ toast('النقل بين الفروع للمدير العام فقط','err'); return; }
+  if(BRANCHES.length<2){ toast('أضف فرعاً ثانياً أولاً','err'); return; }
+  TR.from=curBr(); TR.to=(BRANCHES.find(b=>b.id!==TR.from)||{}).id; TR.q=''; TR.pre=itemId||'';
+  openModal({title:'نقل مخزون بين الفروع',wide:true,bodyHtml:'<div id="tr-body"></div>',footHtml:'<button class="btn" onclick="closeModal()">إلغاء</button><button class="btn btn-primary" onclick="doTransfer()">تنفيذ النقل</button>'});
+  trDraw();
+}
+function trDraw(){
+  const el=document.getElementById('tr-body'); if(!el) return;
+  const S=brOps(TR.from).D, q=(TR.q||'').toLowerCase();
+  const items=(S.inventory||[]).filter(i=>Number(i.qty)>0&&(!q||(i.name||'').toLowerCase().indexOf(q)>=0));
+  const keep={}; document.querySelectorAll('.tr-q').forEach(e=>{ if(e.value) keep[e.dataset.id]=e.value; });
+  if(TR.pre){ keep[TR.pre]=keep[TR.pre]||'1'; TR.pre=''; }
+  el.innerHTML=`<div class="field-row"><div class="field"><label>من فرع</label><select id="tr_from" onchange="TR.from=this.value;if(TR.to===TR.from)TR.to=(BRANCHES.find(b=>b.id!==TR.from)||{}).id;trDraw()">${BRANCHES.map(b=>`<option value="${b.id}" ${b.id===TR.from?'selected':''}>${escapeHtml(b.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>إلى فرع</label><select id="tr_to" onchange="TR.to=this.value">${BRANCHES.filter(b=>b.id!==TR.from).map(b=>`<option value="${b.id}" ${b.id===TR.to?'selected':''}>${escapeHtml(b.name)}</option>`).join('')}</select></div></div>
+    <div class="field"><input id="tr_q" placeholder="بحث عن صنف..." value="${escapeHtml(TR.q)}" oninput="TR.q=this.value;trDraw();document.getElementById('tr_q').focus()"></div>
+    <div class="table-wrap" style="max-height:340px;overflow:auto;"><table><thead><tr><th>الصنف</th><th>الفئة</th><th>المتوفر</th><th style="width:110px;">الكمية المنقولة</th></tr></thead><tbody>
+    ${items.map(i=>`<tr><td><b>${escapeHtml(i.name)}</b></td><td>${inventoryCatLabel(i.category)}</td><td>${escapeHtml(String(i.qty))} ${escapeHtml(i.unit||'')}</td><td><input class="tr-q" data-id="${i.id}" type="number" min="0" max="${i.qty}" step="any" value="${keep[i.id]||''}" style="width:100%"></td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا توجد أصناف متوفرة</td></tr>'}</tbody></table></div>
+    <div class="muted" style="font-size:12px;margin-top:8px;">يُسجَّل النقل كحركة «خروج» في الفرع المصدر وحركة «دخول» في الفرع الوجهة (وليس بيعاً). إن وُجد صنف بنفس الاسم والفئة في الوجهة تُضاف الكمية إليه، وإلا يُنشأ صنف جديد بنفس السعر والتكلفة.</div>`;
+}
+function doTransfer(){
+  if(!canTransfer()){ toast('النقل بين الفروع للمدير العام فقط','err'); return; }
+  const from=TR.from, to=TR.to; if(!from||!to||from===to){ toast('اختر فرعين مختلفين','err'); return; }
+  const rows=[...document.querySelectorAll('.tr-q')].map(e=>({id:e.dataset.id,q:Number(e.value)||0})).filter(x=>x.q>0);
+  if(!rows.length){ toast('أدخل كمية لصنف واحد على الأقل','err'); return; }
+  const S=brOps(from), T=brOps(to); const sn=brName(from), tn=brName(to); const d=todayStr(); const done=[];
+  for(const r of rows){ const it=byId(S.D.inventory,r.id); if(!it) continue; if(r.q>Number(it.qty)){ toast('الكمية أكبر من المتوفر في «'+it.name+'»','err'); return; } }
+  rows.forEach(r=>{
+    const it=byId(S.D.inventory,r.id); if(!it) return;
+    T.D.inventory=T.D.inventory||[]; T.D.movements=T.D.movements||[];
+    let t=T.D.inventory.find(x=>(x.name||'').trim()===(it.name||'').trim()&&(x.category||'')===(it.category||''));
+    if(!t){ t=Object.assign({},JSON.parse(JSON.stringify(it)),{id:uid(),qty:0,minQty:0,createdAt:d}); T.D.inventory.push(t); }
+    it.qty=Number(it.qty)-r.q; t.qty=Number(t.qty||0)+r.q;
+    S.D.movements=S.D.movements||[];
+    S.D.movements.push({id:uid(),itemId:it.id,type:'out',qty:r.q,reason:'نقل إلى '+tn,refType:'transfer',refId:to,date:d});
+    T.D.movements.push({id:uid(),itemId:t.id,type:'in',qty:r.q,reason:'نقل من '+sn,refType:'transfer',refId:from,date:d});
+    done.push(it.name+' × '+r.q);
+  });
+  T.commit(); S.commit();
+  audit('transfer','نقل مخزون من «'+sn+'» إلى «'+tn+'»: '+done.join('، '),{sens:1}); try{ saveDB(); }catch(e){}
+  closeModal(); toast('تم نقل '+done.length+' صنف إلى «'+tn+'»','ok'); render();
+}
+guard('openTransfer','stock','e'); guard('doTransfer','stock','e');
+
+/* ---- حصر المخزون: المباع والمتبقي بالكميات ---- */
+function movClass(m){
+  if(m.refType==='ticket') return 'maint';
+  if(m.refType==='manual') return m.type==='in'?'adjIn':'adjOut';
+  if(m.refType==='transfer') return 'transfer';
+  if(m.refType==='return') return 'ret';
+  const c=((m.reason||'').match(/(RCP|SAL|ORD|INV)-/)||[])[1];
+  return c==='RCP'?'maint':'sold';
+}
+function stockReport(from,to,cat){
+  const rows={}; (DB.inventory||[]).forEach(it=>{ if(cat&&it.category!==cat) return; rows[it.id]={it,open:0,adjIn:0,adjOut:0,transfer:0,sold:0,maint:0,ret:0,close:0,after:0}; });
+  (DB.movements||[]).forEach(m=>{ const r=rows[m.itemId]; if(!r) return; const q=Number(m.qty)||0, net=m.type==='in'?q:-q, d=m.date||'';
+    if(d>to){ r.after+=net; return; }
+    if(d<from){ r.before=(r.before||0)+net; return; }
+    const c=movClass(m);
+    if(c==='adjIn') r.adjIn+=q; else if(c==='adjOut') r.adjOut+=q; else if(c==='transfer') r.transfer+=net;
+    else if(c==='sold') r.sold+=-net; else if(c==='maint') r.maint+=-net; else if(c==='ret') r.ret+=q;
+  });
+  return Object.values(rows).map(r=>{ const cur=Number(r.it.qty)||0; r.close=cur-r.after; const inPeriod=r.adjIn-r.adjOut+r.transfer-r.sold-r.maint+r.ret; r.open=r.close-inPeriod; return r; });
+}
+var STK={cat:'',only:true};
+function stkTable(M){
+  const r=rptRange(); let rows=stockReport(r.all?'0000-00-00':r.from,r.to,STK.cat);
+  if(STK.only) rows=rows.filter(x=>x.sold||x.maint||x.adjIn||x.adjOut||x.transfer||x.ret||x.close);
+  rows.sort((a,b)=>(b.sold+b.maint)-(a.sold+a.maint));
+  return rows;
+}
+function rptStock(M,P,r){
+  const rows=stkTable(); const sum=k=>rows.reduce((s,x)=>s+x[k],0);
+  const cats=[...new Set((DB.inventory||[]).map(i=>i.category).filter(Boolean))];
+  const val=rows.reduce((s,x)=>s+Math.max(0,x.close)*(Number(x.it.cost)||0),0);
+  const empty=(DB.inventory||[]).filter(i=>Number(i.qty)<=0).length;
+  return `<div class="table-toolbar"><select onchange="STK.cat=this.value;render()"><option value="">كل الفئات</option>${cats.map(c=>`<option value="${c}" ${STK.cat===c?'selected':''}>${inventoryCatLabel(c)}</option>`).join('')}</select>
+    <label style="display:flex;gap:6px;align-items:center;font-weight:400;"><input type="checkbox" style="width:auto;" ${STK.only?'checked':''} onchange="STK.only=this.checked;render()"> الأصناف ذات الحركة أو الرصيد فقط</label>
+    <button class="btn" onclick="stkExport()">${ICON_DOWNLOAD}تصدير CSV</button></div>
+    <div class="grid-kpi">${kpiCard('مباع من المخزون (قطعة)',fmtNum(sum('sold')),null,'فواتير بيع مباشر')}${kpiCard('مستخدم في الصيانة (قطعة)',fmtNum(sum('maint')),null,'تذاكر وإيصالات صيانة')}${kpiCard('المتبقي الآن (قطعة)',fmtNum(sum('close')),null,fmtNum(empty)+' صنف نافد')}${kpiCard('قيمة المتبقي بالتكلفة',fmtMoney(val),null,'')}</div>
+    <div class="card"><h3>حصر الأصناف للفترة ${why('كيف يُحسب','<p>المتبقي = الافتتاحي + الوارد − الصادر اليدوي ± النقل − المباع − المستخدم في الصيانة + المرتجع. كلها من سجل حركات المخزون، والمتبقي هو الرصيد الفعلي الحالي.</p>')}</h3>
+    ${rptTable(['الصنف','الفئة','افتتاحي','وارد','تسوية/تالف','نقل','مباع','صيانة','مرتجع','المتبقي'],rows.map(x=>[`<b>${escapeHtml(x.it.name)}</b>`,inventoryCatLabel(x.it.category),fmtNum(x.open),fmtNum(x.adjIn),fmtNum(x.adjOut),x.transfer?(x.transfer>0?'+':'')+fmtNum(x.transfer):'0',fmtNum(x.sold),fmtNum(x.maint),fmtNum(x.ret),(x.close<=Number(x.it.minQty||0)?pill(fmtNum(x.close),'danger'):'<b>'+fmtNum(x.close)+'</b>')]),'لا توجد أصناف')}</div>`;
+}
+function stkExport(){
+  const rows=stkTable(); const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const csv='﻿'+['الصنف','الفئة','افتتاحي','وارد','تسوية/تالف','نقل','مباع','صيانة','مرتجع','المتبقي'].map(esc).join(',')+'\n'+rows.map(x=>[x.it.name,inventoryCatLabel(x.it.category),x.open,x.adjIn,x.adjOut,x.transfer,x.sold,x.maint,x.ret,x.close].map(esc).join(',')).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download='حصر-المخزون-'+todayStr()+'.csv'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
+}
+
+/* ---- فصل فواتير البيع من المخزون عن فواتير الصيانة ---- */
+var SALES_TAB='all';
+const SALES_GROUPS={stock:['sale','cashSale','creditSale'],maint:['receipt','invoice'],order:['order'],quotes:['quote','proforma']};
+function salesTabs(){
+  const mine=DB.invoices.filter(i=>invDiv(i)===curDiv());
+  const cnt=g=>mine.filter(i=>SALES_GROUPS[g].indexOf(i.type)>=0).length;
+  const tabs=[['all','الكل',mine.length],['stock','بيع من المخزون',cnt('stock')],isDesign()?['order','فواتير الطلبات',cnt('order')]:['maint','فواتير الصيانة',cnt('maint')],['quotes','عروض ومبدئية',cnt('quotes')]];
+  return `<div class="rpt-tabs" style="margin-bottom:10px;">${tabs.map(t=>`<button class="${SALES_TAB===t[0]?'active':''}" onclick="SALES_TAB='${t[0]}';render()">${t[1]} <small>(${t[2]})</small></button>`).join('')}</div>`;
 }
 
 try{ plSeed(); }catch(e){ console.error(e); }
