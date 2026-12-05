@@ -799,6 +799,19 @@ body.sb-collapsed .nav-group-label svg{display:none;}
 .sb-user button{background:none;border:0;color:#cfcdf3;cursor:pointer;padding:4px;}.sb-user button svg{width:16px;height:16px;}
 body.sb-collapsed .sb-user{display:none;}
 body.no-cost .cost-col,body.no-cost [data-cost]{display:none!important;}
+
+.wz-bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center;}
+.wz-step{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface,#fff);font:inherit;font-size:13px;cursor:pointer;color:var(--ink-soft);}
+.wz-step span{width:22px;height:22px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--ink);}
+.wz-step.cur{background:var(--navy);color:#fff;border-color:var(--navy);}.wz-step.cur span{background:var(--yellow);color:var(--navy);}
+.wz-step.done span{background:var(--ok);color:#fff;}
+.wz-hide{display:none!important;}
+.pos-grid.wz-solo{grid-template-columns:minmax(300px,720px);justify-content:center;}
+.wz-foot{display:flex;justify-content:space-between;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);}
+.wz-mini{background:var(--surface-2,#f7f7fc);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px;}
+.wz-rev h3{margin:0 0 8px;}.wz-rev-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line);}
+.wz-rev-row.tot{font-size:17px;}.wz-rev-t{width:100%;margin:6px 0;border-collapse:collapse;font-size:13px;}.wz-rev-t td{padding:5px 0;border-bottom:1px solid var(--line);}
+.ls-err{background:rgba(220,22,23,.18);color:#ffb4b4;border-radius:8px;padding:6px 10px;font-size:13px;margin-bottom:12px;}
 </style>
 </head>
 <body>
@@ -1212,7 +1225,7 @@ function renderSidebar(){
     html += `</div>`;
   });
   html += userChipHtml();
-  html += `<div class="sidebar-foot">INK MAN · ${dsn?'التصميم والطباعة':'الطابعات والأحبار'}</div>`;
+  html += `<div class="sidebar-foot">INK MAN · ${dsn?'التصميم والطباعة':'الطابعات والأحبار'}<br><span style="opacity:.7">الإصدار 2026.12.05-ج — حسابات الخادم · تذاكر دخول</span></div>`;
   const sbEl=document.getElementById('sidebar'); const keepTop=sbEl.scrollTop; sbEl.innerHTML = html; sbEl.scrollTop=keepTop;
   try{ const a=sbEl.querySelector('.nav-item.active'); if(a) a.scrollIntoView({block:'nearest'}); }catch(e){}
   const tl=document.getElementById('topbar-logo'); if(tl) tl.src=brandLogo();
@@ -4098,7 +4111,7 @@ function renderSell(){
   const engOpts=DB.engineers.filter(e=>e.active!==false).map(e=>`<option value="${e.id}" ${SELL.engineerId===e.id?'selected':''}>${escapeHtml(e.name)}</option>`).join('');
   const warr=SELL.warranty===null?cfgSaleWarranty():SELL.warranty;
   return `
-    <div class="page-head"><div><h1>نقطة البيع</h1><div class="desc">بيع الطابعات وقطع الغيار والأحبار والورق، منفصلة عن إيصال الصيانة</div></div>
+    <div class="page-head"><div><h1>بيع من المخزون</h1><div class="desc">بيع الطابعات وقطع الغيار والأحبار والورق، منفصلة عن إيصال الصيانة</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn" onclick="sellToggleHelp()">تعليمات</button>
         <button class="btn" onclick="navigate('inventory')">إدارة الأصناف</button>
@@ -4578,7 +4591,7 @@ function invBrandSub(inv){ return [invDiv(inv)==='design'?'للتصميم وال
 var GATE_BR=null, GATE_STEP=1, UNLOCKED=new Set();
 function brHue(id){ let h=0; String(id).split('').forEach(c=>{ h=(h*31+c.charCodeAt(0))%360; }); return h; }
 if(UI.adminPin&&!UI.locks){ UI.locks={'route:admin':UI.adminPin,'brmgr':UI.adminPin}; delete UI.adminPin; saveUI(); }
-function gateBranches(){ return (UI.lockBr&&BRANCHES.some(b=>b.id===UI.lockBr))?BRANCHES.filter(b=>b.id===UI.lockBr):BRANCHES; }
+function gateBranches(){ if(TICKET&&TICKET.prof&&TICKET.prof.br!=='*') return BRANCHES.filter(b=>brAllowed(TICKET.prof.br,b.id)); return (UI.lockBr&&BRANCHES.some(b=>b.id===UI.lockBr))?BRANCHES.filter(b=>b.id===UI.lockBr):BRANCHES; }
 function gateHtml(){
   const gb=gateBranches(); GATE_BR=(GATE_BR&&gb.some(b=>b.id===GATE_BR))?GATE_BR:(gb.some(b=>b.id===curBr())?curBr():gb[0].id);
   const last=curDiv();
@@ -4673,7 +4686,7 @@ function switchDiv(d,br){
 function switchDivDo(d,br){
   let fx=document.getElementById('divfx'); if(!fx){ fx=document.createElement('div'); fx.id='divfx'; document.body.appendChild(fx); }
   fx.className='divfx '+d; fx.innerHTML=fxHtml(d); void fx.offsetWidth; fx.classList.add('go');
-  setTimeout(()=>{ const changed=br!==curBr(); try{ saveDB(); }catch(e){} UI.div=d; UI.br=br; saveUI(); if(changed){ DB=loadDB(); SYNC_AGAIN=false; CUR=null; AUD_PREV=null; } _jc=null; try{ plSeed(); }catch(e){} try{ posReset(); }catch(e){} try{ sellReset(); }catch(e){} try{ if(typeof ordReset==='function') ordReset(); }catch(e){} try{ if(changed&&typeof syncSwitch==='function') syncSwitch(); }catch(e){} applyUI(); currentRoute='dashboard'; currentParam=null; if(changed){ try{ authInit(); }catch(e){ console.error(e); } } try{ renderSidebar(); }catch(e){} render(); hideGate(); },620);
+  setTimeout(()=>{ const changed=br!==curBr(); try{ saveDB(); }catch(e){} UI.div=d; UI.br=br; saveUI(); if(changed){ PREV_SES=CUR?{u:CUR,g:isGlobalAdmin(),r:curRole()}:null; DB=loadDB(); SYNC_AGAIN=false; CUR=null; AUD_PREV=null; } _jc=null; try{ plSeed(); }catch(e){} try{ posReset(); }catch(e){} try{ sellReset(); }catch(e){} try{ if(typeof ordReset==='function') ordReset(); }catch(e){} try{ if(changed&&typeof syncSwitch==='function') syncSwitch(); }catch(e){} applyUI(); currentRoute='dashboard'; currentParam=null; if(changed){ try{ authInit(); }catch(e){ console.error(e); } } try{ renderSidebar(); }catch(e){} render(); hideGate(); },620);
   setTimeout(()=>{ fx.classList.add('out'); },1350);
   setTimeout(()=>{ fx.className='divfx'; fx.innerHTML=''; },1900);
 }
@@ -5227,11 +5240,12 @@ function syncDevLoad(){ let d={}; try{ d=JSON.parse(localStorage.getItem(SYNC_DE
 function syncStateKey(){ return SYNC_KEY+(curBr()==='maint'?'':'_'+curBr()); }
 function syncNs(){ return curBr(); }
 /* إعداد الخادم السحابي الافتراضي: يتصل به كل جهاز تلقائياً أول مرة (يمكن تغييره أو إيقافه من الإعدادات) */
-var INKMAN_CLOUD={server:'https://inkman.khalidtmbal8.workers.dev',key:'123456123456G'};
+var INKMAN_CLOUD={server:'https://inkman.khalidtmbal8.workers.dev',key:''};
 function syncLoadState(){
   let o={}; try{ o=JSON.parse(localStorage.getItem(syncStateKey())||'{}'); }catch(e){}
   const s=Object.assign({server:'',key:'',tag:'',cursor:0,snap:{},mod:{},last:0,state:'off',err:'',v:0},o);
   if(s.v!==2){ s.v=2; s.cursor=0; s.snap={}; s.mod={}; s.first=0; }   /* قاعدة بيانات مستقلة لكل قسم: إعادة ربط نظيفة */
+  if(s.key==='123456123456G') s.key='';
   const d=syncDevLoad(); s.dev=d.dev; s.secret=d.secret; s.admin=d.admin||'';
   if(!s.server && !s.cloudOff && INKMAN_CLOUD.server){ s.server=INKMAN_CLOUD.server; s.key=INKMAN_CLOUD.key||''; if(!s.tag) s.tag=syncRandTag(); }
   if(!s.server && /^https?:$/.test(location.protocol) && !/github\.io$/.test(location.hostname)){
@@ -5275,13 +5289,15 @@ function syncApply(list,force){
   return n;
 }
 function syncUrl(p){ let s=String(SYNC.server||'').trim().replace(/\/+$/,''); if(!/^https?:\/\//.test(s)){ const lan=/^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^localhost(:\d+)?$|:\d+$/.test(s); s=(lan?'http://':'https://')+s; } return s+p; }
-function syncHeaders(){ const h={'Content-Type':'application/json'}; if(SYNC.key) h['X-Key']=SYNC.key; if(SYNC.admin) h['X-Admin']=SYNC.admin; return h; }
+function syncHeaders(){ const h={'Content-Type':'application/json'}; if(typeof tkMode==='function'&&tkMode()){ if(TICKET) h['X-Ticket']=TICKET.t; return h; } if(SYNC.key) h['X-Key']=SYNC.key; if(SYNC.admin) h['X-Admin']=SYNC.admin; return h; }
 async function syncFetch(path,opt){
   if(location.protocol==='https:' && /^http:/.test(syncUrl(''))) throw new Error('هذه النسخة المستضافة (https) لا تتصل بالخادم المحلي. استخدم تطبيق ويندوز أو افتح عنوان الخادم المحلي مباشرة.');
   let t=0; const to=new Promise((_,rej)=>{ t=setTimeout(()=>{ const e=new Error('انتهت مهلة الاتصال'); e.name='AbortError'; rej(e); },20000); });
   try{ const r=await Promise.race([fetch(syncUrl(path),Object.assign({headers:syncHeaders()},opt||{})),to]);
     if(r.ok) return r;
     let tx=''; try{ tx=(await r.text()).slice(0,200); }catch(e){}
+    if(r.status===401&&/"error":"(ticket|acct)"/.test(tx)){ tkOnAuthError(/acct/.test(tx)?'acct':'ticket'); throw new Error('انتهت الجلسة'); }
+    if(r.status===403&&/branch/.test(tx)) throw new Error('حسابك غير مسموح له بهذا الفرع');
     if(r.status===401) throw new Error(/device/.test(tx)?'هوية الجهاز مرفوضة':'مفتاح الأمان غير صحيح — تأكد أنه نفس قيمة SYNC_KEY في Cloudflare');
     if(r.status===403) throw new Error('هذا الجهاز غير مطابق لهويته المسجلة في الخادم');
     if(/SYNC_KEY/.test(tx)) throw new Error('لم يُضف المتغير السري SYNC_KEY في Cloudflare (Settings ← Variables and Secrets)');
@@ -5294,7 +5310,7 @@ async function syncRound(push,force){
   const ns=syncNs(), pre=ns+':';
   const body={since:SYNC.cursor,ns,device:SYNC.dev,secret:SYNC.secret,label:SYNC.tag||'',changes:push.map(c=>({c:pre+c.c,id:c.id,ts:c.ts,del:c.del||undefined,d:c.d||undefined}))};
   const r=await syncFetch('/api/sync',{method:'POST',body:JSON.stringify(body)});
-  const res=await r.json();
+  const res=await r.json(); try{ tkOnSync(res); }catch(e){}
   push.forEach(c=>{ syncSetSnap(c.c,c.id,c.del?null:c.h); delete SYNC.mod[c.c+'|'+c.id]; });
   const inc=(res.changes||[]).filter(x=>String(x.c).indexOf(pre)===0).map(x=>Object.assign({},x,{c:x.c.slice(pre.length)}));
   const n=syncApply(inc,force);
@@ -5303,13 +5319,13 @@ async function syncRound(push,force){
 }
 var SYNC_AGAIN=false, SYNC_BUSY=false, SYNC_T=0, SYNC_STAMP_T=0;
 async function syncNow(manual){
-  if(!SYNC.server) return; if(SYNC_BUSY){ if(manual) SYNC_AGAIN=true; return; } if(!manual && navigator.onLine===false){ syncState('offline'); return; }
+  if(!SYNC.server) return; if(tkMode()&&!TICKET){ syncState('offline'); return; } if(SYNC_BUSY){ if(manual) SYNC_AGAIN=true; return; } if(!manual && navigator.onLine===false){ syncState('offline'); return; }
   SYNC_BUSY=true; syncState('busy'); let got=0;
   try{
     if(!SYNC.first){ for(let g=0;g<500;g++){ const r=await syncRound([],true); got+=r.n; if(!r.more) break; } SYNC.first=1; }   // أول اتصال: اجلب بيانات الخادم أولاً
     for(let k=0;k<500;k++){ const ch=syncScan(); const r=await syncRound(ch.slice(0,20),false); got+=r.n; if(!r.more && ch.length<=20 && !syncScan().length) break; }
     SYNC.last=Date.now(); SYNC.err=''; syncState('ok');
-    if(SYNC.rejN){ try{ toast(SYNC.rejN+' تعديل لم يُقبل: هذه السجلات أنشأها جهاز آخر ولا يمكن تعديلها أو حذفها من هذا الجهاز','err'); }catch(e){} SYNC.rejN=0; }
+    if(SYNC.rejN){ try{ toast(SYNC.rejN+' تعديل لم يقبله الخادم لأن صلاحياتك لا تسمح به','err'); }catch(e){} SYNC.rejN=0; }
     if(got>0){ try{ auditRebase(); }catch(e){} _saveDB_raw(); syncRefresh(); }
   }catch(e){
     SYNC.err=(e&&e.name==='AbortError')?'انتهت مهلة الاتصال':(e&&e.message&&!/Failed to fetch|NetworkError|Load failed/.test(e.message)?e.message:(navigator.onLine===false?'':'تعذر الوصول إلى الخادم — تحقق من الرابط ومن الإنترنت'));
@@ -5346,7 +5362,7 @@ function syncPanelHtml(){
   return `<div class="card" id="sync-card"><h3>المزامنة بين الأجهزة — قاعدة بيانات ${escapeHtml(brName(curBr()))}</h3>
     <div class="muted" style="font-size:13px;margin-bottom:10px;">لكل قسم قاعدة بيانات مستقلة تماماً (لا يختلط عملاء الصيانة بعملاء التصميم). كل جهاز يرى كل السجلات لكنه يستطيع تعديل أو حذف السجلات التي أنشأها <b>هو فقط</b>، والخادم نفسه يرفض أي تعديل على سجلات أجهزة أخرى. يعمل بدون إنترنت ويزامن عند عودة الاتصال.</div>
     <div class="field"><label>رابط الخادم</label><input id="sy_server" dir="ltr" placeholder="مثال: https://inkman.اسمك.workers.dev" value="${escapeHtml(SYNC.server||'')}"></div>
-    <div class="card-row" style="gap:12px;"><div class="field" style="flex:1"><label>مفتاح الأمان (SYNC_KEY)</label><input id="sy_key" dir="ltr" value="${escapeHtml(SYNC.key||'')}"></div>
+    <div class="card-row" style="gap:12px;"><div class="field" style="flex:1"><label>مفتاح الأمان <span class="muted">(للخادم المحلي القديم فقط — اتركه فارغاً مع الخادم السحابي)</span></label><input id="sy_key" dir="ltr" value="${escapeHtml(SYNC.key||'')}"></div>
     <div class="field" style="flex:1"><label>رمز هذا الجهاز <span class="muted">(يظهر في أرقام الفواتير لمنع تكرارها بين الأجهزة)</span></label><input id="sy_tag" dir="ltr" maxlength="3" value="${escapeHtml(SYNC.tag||'')}" style="max-width:120px"></div></div>
     <div class="field"><label>مفتاح المدير (اختياري) <span class="muted">— يسمح لهذا الجهاز فقط بتعديل سجلات الأجهزة الأخرى؛ اتركه فارغاً في الأجهزة العادية</span></label><input id="sy_admin" dir="ltr" type="password" value="${escapeHtml(SYNC.admin||'')}"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px;">
@@ -5408,7 +5424,7 @@ setTimeout(()=>{ if(SYNC.server){ syncState('offline'); syncNow(); } },1200);
 const PERM_MODS=[['sales','الفواتير والإيصالات والطلبات'],['pay','الدفعات والتحصيل'],['ret','المرتجعات'],['stock','المخزون'],['price','الأسعار وقوائمها'],['cust','العملاء والأجهزة والتذاكر'],['exp','المصروفات والمدفوعات للموظفين'],['rep','التقارير والأرباح وحسابات الموظفين'],['set','الإعدادات والمستخدمون والفروع']];
 const PERM_ACTS=[['v','عرض'],['a','إضافة'],['e','تعديل'],['d','حذف / إلغاء']];
 const ROLE_PRESETS=[
- {id:'role_admin',name:'مدير عام',global:true,cost:true,maxDisc:100,perms:{sales:'vaed',pay:'vaed',ret:'vaed',stock:'vaed',price:'vaed',cust:'vaed',exp:'vaed',rep:'v',set:'vaed'}},
+ {id:'role_admin',name:'مالك الشركة',global:true,cost:true,maxDisc:100,perms:{sales:'vaed',pay:'vaed',ret:'vaed',stock:'vaed',price:'vaed',cust:'vaed',exp:'vaed',rep:'v',set:'vaed'}},
  {id:'role_manager',name:'مدير فرع',global:false,cost:true,maxDisc:100,perms:{sales:'vaed',pay:'vaed',ret:'vaed',stock:'vaed',price:'vae',cust:'vaed',exp:'vae',rep:'v',set:'v'}},
  {id:'role_cashier',name:'أمين صندوق',global:false,cost:true,maxDisc:10,perms:{sales:'va',pay:'vae',ret:'va',stock:'va',price:'v',cust:'vae',exp:'va',rep:'v',set:''}},
  {id:'role_staff',name:'موظف',global:false,cost:false,maxDisc:5,perms:{sales:'va',pay:'va',ret:'v',stock:'v',price:'v',cust:'vae',exp:'',rep:'',set:''}},
@@ -5418,14 +5434,14 @@ const ROUTE_MOD={pos:'sales',sell:'sales',orderNew:'sales',orders:'sales',board:
 var CUR=null, LS_PIN='', LS_UID='', LS_FAIL={}, LS_ACT=Date.now();
 function usersOn(){ return !!(DB.users&&DB.users.length); }
 function curRole(){ return CUR?byId(DB.roles,CUR.role):null; }
-function can(mod,act){ if(!usersOn()) return true; if(!CUR) return false; const r=curRole(); return !!(r&&(r.perms&&r.perms[mod]||'').indexOf(act)>=0); }
-function canCost(){ if(!usersOn()) return true; const r=curRole(); return !!(r&&r.cost); }
-function isGlobalAdmin(){ if(!usersOn()) return true; const r=curRole(); return !!(r&&r.global); }
+function can(mod,act){ if(!CUR) return false; const r=curRole(); return !!(r&&(r.perms&&r.perms[mod]||'').indexOf(act)>=0); }
+function canCost(){ if(!CUR) return false; const r=curRole(); return !!(r&&r.cost); }
+function isGlobalAdmin(){ if(!CUR) return false; const r=curRole(); return !!(r&&r.global); }
 function routeAllowed(r){ if(r==='admin') return isGlobalAdmin(); if(r==='users') return can('set','a'); if(r==='audit') return can('set','v'); const m=ROUTE_MOD[r]; return !m||can(m,'v'); }
 function pinHash(pin,salt){ return syncHash(salt+':'+pin+':ik')+syncHash(pin+':'+salt+':man'); }
 function modName(m){ const x=PERM_MODS.find(y=>y[0]===m); return x?x[1]:m; }
 function actName(a){ const x=PERM_ACTS.find(y=>y[0]===a); return x?x[1]:a; }
-function seedRoles(){ DB.roles=DB.roles||[]; if(!DB.roles.length){ ROLE_PRESETS.forEach(r=>DB.roles.push(JSON.parse(JSON.stringify(Object.assign({system:true},r))))); } }
+function seedRoles(){ DB.roles=DB.roles||[]; DB.roles.forEach(r=>{ if(r.id==='role_admin'&&r.name==='مدير عام') r.name='مالك الشركة'; }); if(!DB.roles.length){ ROLE_PRESETS.forEach(r=>DB.roles.push(JSON.parse(JSON.stringify(Object.assign({system:true},r))))); } }
 function applyCostClass(){ document.body.classList.toggle('no-cost',!canCost()); }
 
 /* ---------- سجل العمليات ---------- */
@@ -5458,7 +5474,7 @@ function auditDiff(){
 /* ---------- الحراسة على العمليات ---------- */
 function discPct(sub,disc){ return sub>0?disc/sub*100:0; }
 function discOk(kind){
-  if(!usersOn()||!CUR) return true; const r=curRole(); const lim=r?Number(r.maxDisc):0; let t;
+  if(!CUR) return true; const r=curRole(); const lim=r?Number(r.maxDisc):0; let t;
   try{ t=kind==='pos'?posTotals():kind==='sell'?sellTotals():orderTotals({lines:ORD.lines.map(l=>Object.assign({},l,{qty:ordLineQty(l)})),discount:ORD.discount,discType:ORD.discType,taxPct:posTax()}); }catch(e){ return true; }
   const p=discPct(t.sub,t.disc); if(p>lim+0.01){ toast('الخصم '+p.toFixed(1)+'% أكبر من الحد المسموح لدورك ('+lim+'%)','err'); audit('denied','محاولة خصم '+p.toFixed(1)+'% (الحد '+lim+'%)',{sens:1}); return false; }
   return true;
@@ -5482,84 +5498,281 @@ function guard(name,mod,act,disc){
 ].forEach(x=>guard(x[0],x[1],x[2],x[3]));
 (function(){ const f=window.receiptPrint; if(typeof f==='function') window.receiptPrint=function(id){ try{ const i=byId(DB.invoices,id); audit('print','طباعة '+(i?audLabel('invoices',i):''),{col:'invoices',ref:i?i.code:''}); }catch(e){} return f.apply(this,arguments); }; })();
 (function(){ const f=window.downloadBackup; if(typeof f==='function') window.downloadBackup=function(){ if(!can('set','e')){ toast('لا تملك صلاحية النسخ الاحتياطي','err'); return; } audit('backup','تصدير نسخة احتياطية',{sens:1}); return f.apply(this,arguments); }; })();
-(function(){ const f=window.navigate; window.navigate=function(route,param){ if(usersOn()&&!routeAllowed(route)){ toast('لا تملك صلاحية فتح هذه الصفحة','err'); return; } return f.apply(this,arguments); }; })();
+(function(){ const f=window.navigate; window.navigate=function(route,param){ if(CUR&&!routeAllowed(route)){ toast('لا تملك صلاحية فتح هذه الصفحة','err'); return; } return f.apply(this,arguments); }; })();
 (function(){ const f=window.saveDB; window.saveDB=function(){ try{ auditDiff(); }catch(e){ console.error(e); } return f.apply(this,arguments); }; })();
 
-/* ---------- الدخول والقفل ---------- */
+/* ---------- الدخول والقفل (اسم مستخدم + كلمة مرور، إلزامي) ---------- */
+var PREV_SES=null;
 function lsEl(){ let e=document.getElementById('lockscreen'); if(!e){ e=document.createElement('div'); e.id='lockscreen'; document.body.appendChild(e); } return e; }
 function lsHide(){ const e=document.getElementById('lockscreen'); if(e) e.remove(); }
-function sessionSave(){ try{ if(CUR) sessionStorage.setItem('inkman_sess',JSON.stringify({uid:CUR.id,br:curBr()})); else sessionStorage.removeItem('inkman_sess'); }catch(e){} }
+function sessionSave(){ try{ if(CUR) sessionStorage.setItem('inkman_sess',JSON.stringify({uid:CUR.id,un:CUR.username||'',br:curBr()})); else sessionStorage.removeItem('inkman_sess'); }catch(e){} }
+function unameOf(u){ return String(u.username||u.name||'').trim().toLowerCase(); }
+function userCopyTo(D,u,role){ D.roles=D.roles||[]; if(role&&!D.roles.some(r=>r.id===role.id)) D.roles.push(JSON.parse(JSON.stringify(role))); D.users=D.users||[]; const i=D.users.findIndex(x=>x.id===u.id); const cp=JSON.parse(JSON.stringify(u)); cp.engineerId=''; if(i>=0) D.users[i]=cp; else D.users.push(cp); }
+function othersHaveUsers(){ return BRANCHES.some(b=>{ if(b.id===curBr()) return false; try{ const d=brData(b.id); return !!(d&&d.users&&d.users.length); }catch(e){ return false; } }); }
 function authInit(){
   seedRoles(); try{ if(!AUD_PREV) auditRebase(); }catch(e){}
-  if(!usersOn()){ CUR=null; applyCostClass(); const other=BRANCHES.some(b=>{ if(b.id===curBr()) return false; try{ const d=brData(b.id); return !!(d&&d.users&&d.users.length); }catch(e){ return false; } }); if(other&&!UI['noAuth_'+curBr()]) lsFirstRun(); else lsHide(); return; }
+  CUR=null;
+  if(!AUTHMODE&&SYNC.server&&!window._probing){ window._probing=true; lsEl().innerHTML='<div class="ls-box"><div class="ls-title">INK MAN</div><div class="ls-sub">جارٍ الاتصال بالخادم...</div></div>'; authProbe().then(()=>{ window._probing=false; if(!AUTHMODE) AUTHMODE=(SYNC.server===INKMAN_CLOUD.server?'ticket':'local'); authInit(); }); return; }
+  if(tkMode()){
+    if(TICKET&&brAllowed(TICKET.prof.br,curBr())&&TICKET.exp>Date.now()){ const u=ensureUserLocal(TICKET.prof); CUR=u; sessionSave(); applyCostClass(); lsHide(); try{ saveDB(); }catch(e){} return; }
+    let un=null; try{ const sv=JSON.parse(sessionStorage.getItem('inkman_sess')||'null'); if(sv) un=sv.un; }catch(e){}
+    const c=un?credAll()[un]:null;
+    if(c&&c.exp>Date.now()&&!clockBack()&&brAllowed(c.prof.br,curBr())){ TICKET={t:c.ticket,exp:c.exp,un,prof:c.prof}; CUR=ensureUserLocal(c.prof); applyCostClass(); lsHide(); return; }
+    TICKET=null; applyCostClass(); tkEntry(); return;
+  }
+  if(PREV_SES&&PREV_SES.g){ /* المالك ينتقل بين الفروع بدون إعادة دخول */
+    const cp=PREV_SES; PREV_SES=null; let u=byId(DB.users,cp.u.id);
+    if(!u){ userCopyTo(DB,cp.u,cp.r); u=byId(DB.users,cp.u.id); try{ saveDB(); }catch(e){} }
+    if(u&&u.active){ CUR=u; sessionSave(); applyCostClass(); lsHide(); return; }
+  }
+  PREV_SES=null;
   let u=null; try{ const s=JSON.parse(sessionStorage.getItem('inkman_sess')||'null'); if(s){ u=byId(DB.users,s.uid); if(u&&!u.active) u=null; } }catch(e){}
   if(u){ CUR=u; applyCostClass(); lsHide(); return; }
-  CUR=null; applyCostClass(); lsShow();
+  applyCostClass();
+  if(usersOn()||othersHaveUsers()) lsShow(); else lsFirstRun();
 }
-function lsShow(){
-  lsHide(); LS_PIN=''; LS_UID='';
-  const list=(DB.users||[]).filter(u=>u.active);
-  lsEl().innerHTML=`<div class="ls-box"><div class="ls-title">${escapeHtml(brName(curBr()))}</div><div class="ls-sub">من يعمل الآن؟</div>
-    <div class="ls-users">${list.map(u=>`<button class="ls-u" onclick="lsPick('${u.id}')"><span class="ls-av">${escapeHtml((u.name||'؟').trim().charAt(0))}</span>${escapeHtml(u.name)}<small>${escapeHtml((byId(DB.roles,u.role)||{}).name||'')}</small></button>`).join('')||'<div class="muted">لا يوجد مستخدمون نشطون</div>'}</div>
-    <div class="ls-tools"><button class="gate-link" onclick="lsOtherBranch()">تغيير الفرع</button></div></div>`;
+async function tkEntry(){
+  lsShow(); const j=await authProbe();
+  if(!tkMode()){ authInit(); return; }
+  if(j&&j.needsSetup&&!document.getElementById('ls_pass')?.value){ lsEl().innerHTML=tkFirstRunHtml(); return; }
+  if(!j&&!Object.keys(credAll()).length) lsShow('لا يوجد اتصال بالخادم. أول دخول على هذا الجهاز يتطلب إنترنت.');
+}
+function lsBrand(){ return `<div class="ls-title">INK MAN</div><div class="ls-sub">${escapeHtml(brName(curBr()))}</div>`; }
+function lsShow(msg){
+  lsHide(); let last=''; try{ last=localStorage.getItem('inkman_lastuser')||''; }catch(e){}
+  lsEl().innerHTML=`<form class="ls-box" onsubmit="lsLogin();return false;" style="max-width:360px">${lsBrand()}
+    ${msg?'<div class="ls-err">'+msg+'</div>':'<div class="ls-sub" style="margin-top:-8px">تسجيل الدخول</div>'}
+    <div class="ls-form"><input id="ls_user" placeholder="اسم المستخدم" value="${escapeHtml(last)}" autocomplete="username" autocapitalize="off"><input id="ls_pass" type="password" placeholder="كلمة المرور" autocomplete="current-password"></div>
+    <button class="btn btn-primary" type="submit" style="width:100%;margin-top:10px">دخول</button>
+    <div class="ls-tools" style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap"><button type="button" class="gate-link" onclick="lsOtherBranch()">تغيير الفرع</button>${SYNC&&SYNC.server&&!tkMode()?'<button type="button" class="gate-link" onclick="lsPullUsers()">جلب المستخدمين من الخادم</button>':''}</div></form>`;
+  setTimeout(()=>{ const e=document.getElementById(last?'ls_pass':'ls_user'); if(e) e.focus(); },50);
 }
 function lsOtherBranch(){ lsHide(); showGate(); }
-function lsPick(id){ LS_UID=id; LS_PIN=''; lsPad(); }
-function lsPad(msg){
-  const u=byId(DB.users,LS_UID); if(!u){ lsShow(); return; }
-  const keys=[1,2,3,4,5,6,7,8,9,'',0,'⌫'];
-  lsEl().innerHTML=`<div class="ls-box"><div class="ls-title">${escapeHtml(u.name)}</div><div class="ls-sub">${msg?'<span style="color:#ff9b9b">'+msg+'</span>':'أدخل الرمز السري (4 أرقام)'}</div>
-    <div class="ls-dots">${[0,1,2,3].map(i=>`<span class="${i<LS_PIN.length?'on':''}"></span>`).join('')}</div>
-    <div class="ls-pad">${keys.map(k=>k===''?'<span></span>':`<button onclick="lsKey('${k}')">${k}</button>`).join('')}</div>
-    <div class="ls-tools"><button class="gate-link" onclick="lsShow()">مستخدم آخر</button></div></div>`;
+var LS_FAIL={};
+function lsFindUser(uname){
+  let u=(DB.users||[]).find(x=>x.active&&unameOf(x)===uname); if(u) return {u,from:null};
+  for(const b of BRANCHES){ if(b.id===curBr()) continue; try{ const d=brData(b.id); const x=(d&&d.users||[]).find(y=>y.active&&unameOf(y)===uname); if(x){ const r=(d.roles||[]).find(z=>z.id===x.role); if(r&&r.global) return {u:x,from:b.id,role:r}; } }catch(e){} }
+  return null;
 }
-function lsKey(k){
-  if(k==='⌫'){ LS_PIN=LS_PIN.slice(0,-1); lsPad(); return; }
-  if(LS_PIN.length>=4) return; LS_PIN+=k; lsPad(); if(LS_PIN.length===4) setTimeout(lsTry,120);
-}
-document.addEventListener('keydown',function(e){ if(!document.getElementById('lockscreen')||!LS_UID) return; if(/^[0-9]$/.test(e.key)) lsKey(e.key); else if(e.key==='Backspace') lsKey('⌫'); });
-function lsTry(){
-  const u=byId(DB.users,LS_UID); if(!u) return; const f=LS_FAIL[u.id]||{n:0,until:0};
-  if(Date.now()<f.until){ LS_PIN=''; lsPad('انتظر '+Math.ceil((f.until-Date.now())/1000)+' ثانية'); return; }
-  if(pinHash(LS_PIN,u.salt)===u.pin){
-    LS_FAIL[u.id]={n:0,until:0}; CUR=u; u.lastLogin=Date.now(); sessionSave(); lsHide(); applyCostClass();
-    try{ AUD_PREV=null; auditRebase(); }catch(e){} audit('login','دخول إلى '+brName(curBr()),{}); u.lastLogin=Date.now(); try{ saveDB(); }catch(e){}
-    currentRoute=routeAllowed(currentRoute)?currentRoute:'dashboard'; try{ render(); }catch(e){}
-    try{ const g=document.getElementById('gate'); if(g&&UI.skipGate) hideGate(); }catch(e){}
-  } else {
-    f.n++; if(f.n>=3){ f.until=Date.now()+30000; f.n=0; } LS_FAIL[u.id]=f; LS_PIN='';
-    CUR=null; audit('fail','محاولة دخول فاشلة للمستخدم «'+u.name+'»',{sens:1,user:'مجهول',uid:''}); try{ saveDB(); }catch(e){}
-    lsPad(f.until>Date.now()?'3 محاولات خاطئة — انتظر 30 ثانية':'الرمز غير صحيح');
+function lsLogin(){
+  const uname=(document.getElementById('ls_user').value||'').trim().toLowerCase(), pass=document.getElementById('ls_pass').value||'';
+  if(!uname||!pass){ lsShow('اكتب اسم المستخدم وكلمة المرور'); return; }
+  if(tkMode()){ tkLogin(uname,pass); return; }
+  const f=LS_FAIL[uname]||{n:0,until:0};
+  if(Date.now()<f.until){ lsShow('انتظر '+Math.ceil((f.until-Date.now())/1000)+' ثانية ثم أعد المحاولة'); return; }
+  const hit=lsFindUser(uname);
+  if(hit&&pinHash(pass,hit.u.salt)===hit.u.pin){
+    LS_FAIL[uname]={n:0,until:0}; let u=hit.u;
+    if(hit.from){ userCopyTo(DB,u,hit.role); u=byId(DB.users,u.id); }
+    CUR=u; try{ localStorage.setItem('inkman_lastuser',uname); }catch(e){} sessionSave(); lsHide(); applyCostClass();
+    try{ AUD_PREV=null; auditRebase(); }catch(e){} audit('login','دخول إلى '+brName(curBr())); u.lastLogin=Date.now(); try{ saveDB(); }catch(e){}
+    currentRoute=routeAllowed(currentRoute)?currentRoute:'dashboard'; try{ renderSidebar(); render(); }catch(e){}
+    return;
   }
+  f.n++; if(f.n>=3){ f.until=Date.now()+30000; f.n=0; } LS_FAIL[uname]=f; CUR=null;
+  audit('fail','محاولة دخول فاشلة باسم «'+uname+'»',{sens:1,user:'مجهول',uid:''}); try{ saveDB(); }catch(e){}
+  lsShow(f.until>Date.now()?'3 محاولات خاطئة — انتظر 30 ثانية':(hit?'كلمة المرور غير صحيحة':'اسم المستخدم غير موجود في هذا الفرع'));
 }
-function lockNow(){ if(!usersOn()) return; audit('lock','قفل الشاشة'); try{ saveDB(); }catch(e){} CUR=null; sessionSave(); applyCostClass(); lsShow(); }
+function lockNow(){ if(!CUR) return; audit('lock','قفل الشاشة'); try{ saveDB(); }catch(e){} CUR=null; if(tkMode()) TICKET=null; sessionSave(); applyCostClass(); lsShow(); }
 function switchUser(){ lockNow(); }
 ['mousemove','keydown','touchstart','click'].forEach(ev=>document.addEventListener(ev,()=>{ LS_ACT=Date.now(); },{passive:true}));
-setInterval(()=>{ if(!CUR||!usersOn()) return; const m=Number(DB.settings.lockMin===undefined?5:DB.settings.lockMin); if(m>0&&Date.now()-LS_ACT>m*60000&&!document.getElementById('lockscreen')) lockNow(); },20000);
+setInterval(()=>{ if(!CUR) return; const m=Number(DB.settings.lockMin===undefined?5:DB.settings.lockMin); if(m>0&&Date.now()-LS_ACT>m*60000&&!document.getElementById('lockscreen')) lockNow(); },20000);
 function lsFirstRun(){
-  const any=BRANCHES.some(b=>b.id!==curBr()&&brData(b.id)&&(brData(b.id).users||[]).length);
-  lsEl().innerHTML=`<div class="ls-box" style="max-width:380px"><div class="ls-title">إعداد أول مدير</div><div class="ls-sub">أنشئ حساب المدير العام لفرع «${escapeHtml(brName(curBr()))}»</div>
-    <div class="ls-form"><input id="fr_name" placeholder="اسمك" autocomplete="off"><input id="fr_pin" type="password" inputmode="numeric" maxlength="4" placeholder="رمز سري من 4 أرقام" autocomplete="new-password"><input id="fr_pin2" type="password" inputmode="numeric" maxlength="4" placeholder="أعد كتابة الرمز" autocomplete="new-password"></div>
-    <button class="btn btn-primary" style="width:100%;margin-top:8px" onclick="lsCreateAdmin()">إنشاء والدخول</button>
-    ${SYNC&&SYNC.server?'<button class="btn" style="width:100%;margin-top:8px" onclick="lsPullUsers()">لدي مستخدمون على الخادم — جلبهم</button>':''}
-    <button class="gate-link" style="margin-top:10px" onclick="lsSkip()">متابعة بدون حسابات الآن</button>
-    <div class="ls-note">هذا الحساب يملك كل الصلاحيات. تستطيع بعده إضافة المستخدمين وتوزيع الصلاحيات.</div></div>`;
+  lsEl().innerHTML=`<form class="ls-box" style="max-width:380px" onsubmit="lsCreateAdmin();return false;">${lsBrand()}<div class="ls-sub">أول استخدام — سجّل بيانات مالك الشركة</div>
+    <div class="ls-form"><input id="fr_name" placeholder="الاسم الكامل" autocomplete="off"><input id="fr_user" placeholder="اسم المستخدم (إنجليزي أو عربي بدون مسافات)" autocomplete="off" autocapitalize="off"><input id="fr_pin" type="password" placeholder="كلمة المرور (4 أحرف على الأقل)" autocomplete="new-password"><input id="fr_pin2" type="password" placeholder="أعد كتابة كلمة المرور" autocomplete="new-password"></div>
+    <button class="btn btn-primary" type="submit" style="width:100%;margin-top:10px">إنشاء الحساب والدخول</button>
+    ${SYNC&&SYNC.server?'<button type="button" class="btn" style="width:100%;margin-top:8px" onclick="lsPullUsers()">لدي حسابات على الخادم — جلبها</button>':''}
+    <div class="ls-note">هذا الحساب يملك كل الصلاحيات في كل الفروع. تضيف بعده المستخدمين وتوزع الصلاحيات.</div></form>`;
 }
-function lsSkip(){ UI['noAuth_'+curBr()]=true; saveUI(); lsHide(); }
-async function lsPullUsers(){ toast('جارٍ الجلب...','ok'); try{ await syncNow(true); }catch(e){} if(usersOn()){ seedRoles(); lsShow(); } else toast('لم يُعثر على مستخدمين على الخادم لهذا الفرع','err'); }
+async function lsPullUsers(){ toast('جارٍ الجلب من الخادم...','ok'); try{ await syncNow(true); }catch(e){} seedRoles(); if(usersOn()){ toast('تم جلب المستخدمين','ok'); lsShow(); } else toast('لم يُعثر على مستخدمين على الخادم لهذا الفرع','err'); }
 function lsCreateAdmin(){
-  const name=document.getElementById('fr_name').value.trim(), p1=document.getElementById('fr_pin').value, p2=document.getElementById('fr_pin2').value;
-  if(!name){ toast('اكتب الاسم','err'); return; } if(!/^\d{4}$/.test(p1)){ toast('الرمز يجب أن يكون 4 أرقام','err'); return; } if(p1!==p2){ toast('الرمزان غير متطابقين','err'); return; }
+  const name=document.getElementById('fr_name').value.trim(), un=document.getElementById('fr_user').value.trim().toLowerCase(), p1=document.getElementById('fr_pin').value, p2=document.getElementById('fr_pin2').value;
+  if(!name){ toast('اكتب الاسم','err'); return; } if(!un||/\s/.test(un)){ toast('اسم المستخدم مطلوب وبدون مسافات','err'); return; }
+  if(p1.length<4){ toast('كلمة المرور 4 أحرف على الأقل','err'); return; } if(p1!==p2){ toast('كلمتا المرور غير متطابقتين','err'); return; }
   const salt=Math.random().toString(36).slice(2,10);
-  const u={id:uid(),name,role:'role_admin',salt,pin:pinHash(p1,salt),active:true,engineerId:'',createdAt:todayStr()};
-  seedRoles(); DB.users.push(u); CUR=u; sessionSave(); applyCostClass(); lsHide(); auditRebase(); audit('create','إنشاء أول مدير «'+name+'»'); saveDB(); auditRebase(); toast('تم إنشاء الحساب','ok'); try{ render(); }catch(e){}
+  const u={id:uid(),name,username:un,role:'role_admin',salt,pin:pinHash(p1,salt),active:true,engineerId:'',createdAt:todayStr()};
+  seedRoles(); DB.users.push(u); CUR=u; try{ localStorage.setItem('inkman_lastuser',un); }catch(e){} sessionSave(); applyCostClass(); lsHide(); auditRebase(); audit('create','إنشاء مالك الشركة «'+name+'»'); saveDB(); auditRebase(); toast('تم إنشاء الحساب','ok'); try{ renderSidebar(); render(); }catch(e){}
 }
 function userChipHtml(){
-  if(!usersOn()||!CUR) return '';
+  if(!CUR) return '';
   const r=curRole();
   return `<div class="sb-user"><div class="sb-u-av">${escapeHtml(CUR.name.trim().charAt(0))}</div><div class="sb-u-t"><b>${escapeHtml(CUR.name)}</b><small>${escapeHtml(r?r.name:'')}</small></div><button title="قفل الشاشة" onclick="lockNow()">${ICON_PAUSE}</button><button title="تبديل المستخدم" onclick="switchUser()">${ICON_REPEAT}</button></div>`;
 }
 
+/* ===================== وضع التذاكر: دخول بحسابات الخادم + عمل بدون اتصال بمدة محدودة ===================== */
+var AUTHMODE=''; try{ AUTHMODE=localStorage.getItem('inkman_authmode')||''; }catch(e){}
+var TICKET=null;            /* {t,exp,un,prof} في الذاكرة فقط */
+var ACCT_LIST=null, TK_WARNED=false;
+const TK_ITER=20000;
+function tkApplyCols(){ if(tkMode()) SYNC_COLS=SYNC_COLS.filter(c=>c!=='users'&&c!=='roles'); }
+function tkMode(){ return AUTHMODE==='ticket' || (!AUTHMODE && !SYNC.key && !!SYNC.server && SYNC.server===INKMAN_CLOUD.server); }
+/* ---- SHA-256 / PBKDF2 (يعمل أيضاً في سياق غير آمن حيث لا توجد crypto.subtle) ---- */
+var _SHA=null;
+function _shaInit(){ if(_SHA) return _SHA; const P=[]; for(let n=2;P.length<64;n++){ let ok=true; for(let d=2;d*d<=n;d++) if(n%d===0){ ok=false; break; } if(ok) P.push(n); }
+  const fr=x=>Math.floor((x-Math.floor(x))*4294967296)>>>0; _SHA={K:P.map(p=>fr(Math.cbrt(p))),H:P.slice(0,8).map(p=>fr(Math.sqrt(p)))}; return _SHA; }
+function sha256(msg){
+  const S=_shaInit(), K=S.K, h=S.H.slice(), l=msg.length, nb=((l+9+63)>>6)<<6, b=new Uint8Array(nb); b.set(msg); b[l]=0x80;
+  const dv=new DataView(b.buffer); dv.setUint32(nb-4,(l*8)>>>0); dv.setUint32(nb-8,Math.floor(l/536870912));
+  const w=new Uint32Array(64);
+  for(let o=0;o<nb;o+=64){
+    for(let i=0;i<16;i++) w[i]=dv.getUint32(o+i*4);
+    for(let i=16;i<64;i++){ const a=w[i-15],c=w[i-2]; const s0=((a>>>7)|(a<<25))^((a>>>18)|(a<<14))^(a>>>3), s1=((c>>>17)|(c<<15))^((c>>>19)|(c<<13))^(c>>>10); w[i]=(w[i-16]+s0+w[i-7]+s1)|0; }
+    let a=h[0],bb=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],hh=h[7];
+    for(let i=0;i<64;i++){ const S1=((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7)), ch=(e&f)^(~e&g), t1=(hh+S1+ch+K[i]+w[i])|0, S0=((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10)), mj=(a&bb)^(a&c)^(bb&c), t2=(S0+mj)|0; hh=g; g=f; f=e; e=(d+t1)|0; d=c; c=bb; bb=a; a=(t1+t2)|0; }
+    h[0]=(h[0]+a)|0; h[1]=(h[1]+bb)|0; h[2]=(h[2]+c)|0; h[3]=(h[3]+d)|0; h[4]=(h[4]+e)|0; h[5]=(h[5]+f)|0; h[6]=(h[6]+g)|0; h[7]=(h[7]+hh)|0;
+  }
+  const out=new Uint8Array(32), ov=new DataView(out.buffer); for(let i=0;i<8;i++) ov.setUint32(i*4,h[i]>>>0); return out;
+}
+function _hmac(key,msg){ if(key.length>64) key=sha256(key); const ip=new Uint8Array(64+msg.length), op=new Uint8Array(96); for(let i=0;i<64;i++){ const k=key[i]||0; ip[i]=k^0x36; op[i]=k^0x5c; } ip.set(msg,64); op.set(sha256(ip),64); return sha256(op); }
+function _pbkdfJS(pass,salt,iter){ const pw=new TextEncoder().encode(pass); const s1=new Uint8Array(salt.length+4); s1.set(salt); s1[salt.length+3]=1; let u=_hmac(pw,s1); const t=u.slice(); for(let i=1;i<iter;i++){ u=_hmac(pw,u); for(let j=0;j<32;j++) t[j]^=u[j]; } return t; }
+function _hex(b){ return [...b].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+function _unhex(h){ return Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16)); }
+async function pbkdf2hex(pass,saltHex,iter){
+  const salt=_unhex(saltHex);
+  try{ if(window.crypto&&crypto.subtle){ const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']); return _hex(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},k,256))); } }catch(e){}
+  return _hex(_pbkdfJS(pass,salt,iter));
+}
+function rndHex(n){ const a=new Uint8Array(n); (window.crypto||{getRandomValues:x=>{ for(let i=0;i<x.length;i++) x[i]=Math.floor(Math.random()*256); }}).getRandomValues(a); return _hex(a); }
+/* ---- مخزن بيانات الاعتماد المحلية (لا تُزامَن) ---- */
+function credAll(){ try{ return JSON.parse(localStorage.getItem('inkman_cred_v2')||'{}'); }catch(e){ return {}; } }
+function credSave(o){ try{ localStorage.setItem('inkman_cred_v2',JSON.stringify(o)); }catch(e){} }
+function clockBack(){ try{ const l=Number(localStorage.getItem('inkman_lastseen')||0); return Date.now()<l-300000; }catch(e){ return false; } }
+function clockMark(){ try{ if(!clockBack()) localStorage.setItem('inkman_lastseen',String(Date.now())); }catch(e){} }
+function brAllowed(br,id){ return br==='*'||(Array.isArray(br)&&br.indexOf(id)>=0); }
+async function authProbe(){
+  if(!SYNC.server) return null;
+  try{ const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),6000); const r=await fetch(syncUrl('/api/info'),{cache:'no-store',signal:ctl.signal}); clearTimeout(t); const j=await r.json(); AUTHMODE=(j&&j.auth==='ticket')?'ticket':'local'; try{ localStorage.setItem('inkman_authmode',AUTHMODE); }catch(e){} tkApplyCols(); return j; }
+  catch(e){ return null; }
+}
+function ensureUserLocal(prof){
+  seedRoles(); const rd=Object.assign({system:true},prof.rdef,{id:prof.role});
+  const i=DB.roles.findIndex(r=>r.id===rd.id); if(i>=0) DB.roles[i]=Object.assign(DB.roles[i],rd); else DB.roles.push(rd);
+  let u=byId(DB.users,prof.id);
+  if(!u){ u={id:prof.id,createdAt:todayStr()}; DB.users.push(u); }
+  Object.assign(u,{name:prof.name,username:prof.un,role:prof.role,engineerId:prof.eng||'',active:true}); delete u.pin; delete u.salt;
+  return u;
+}
+async function tkAccept(un,pass,res){
+  const prof=res.user, cred=credAll(), salt=rndHex(16);
+  cred[un]={salt,h:await pbkdf2hex(pass,salt,TK_ITER),iter:TK_ITER,ticket:res.ticket,exp:res.exp,prof,last:Date.now()};
+  credSave(cred); clockMark();
+  if(!brAllowed(prof.br,curBr())){ lsShow('لا تملك صلاحية العمل في «'+brName(curBr())+'». اضغط «تغيير الفرع» واختر فرعاً مسموحاً لك.'); return; }
+  TICKET={t:res.ticket,exp:res.exp,un,prof}; TK_WARNED=false;
+  const u=ensureUserLocal(prof); CUR=u; try{ localStorage.setItem('inkman_lastuser',un); }catch(e){} sessionSave(); lsHide(); applyCostClass();
+  try{ AUD_PREV=null; auditRebase(); }catch(e){} audit('login','دخول إلى '+brName(curBr())); u.lastLogin=Date.now(); try{ saveDB(); }catch(e){}
+  currentRoute=routeAllowed(currentRoute)?currentRoute:'dashboard'; try{ renderSidebar(); render(); }catch(e){}
+  setTimeout(()=>syncNow(true),300);
+}
+async function tkOffline(un,pass,netMsg){
+  const c=credAll()[un];
+  if(!c) return lsShow(netMsg||'لا يمكن الدخول لأول مرة بدون اتصال بالإنترنت');
+  if(clockBack()) return lsShow('تاريخ الجهاز رجع للخلف — اتصل بالإنترنت للمتابعة');
+  if(Date.now()>c.exp) return lsShow('انتهت مدة العمل بدون اتصال — اتصل بالإنترنت لتجديد الدخول');
+  if(await pbkdf2hex(pass,c.salt,c.iter)!==c.h){ audit('fail','محاولة دخول فاشلة (بدون اتصال) باسم «'+un+'»',{sens:1,user:'مجهول',uid:''}); return lsShow('كلمة المرور غير صحيحة'); }
+  if(!brAllowed(c.prof.br,curBr())) return lsShow('لا تملك صلاحية العمل في هذا الفرع');
+  TICKET={t:c.ticket,exp:c.exp,un,prof:c.prof}; clockMark();
+  const u=ensureUserLocal(c.prof); CUR=u; sessionSave(); lsHide(); applyCostClass(); try{ AUD_PREV=null; auditRebase(); }catch(e){} audit('login','دخول بدون اتصال إلى '+brName(curBr()));
+  try{ saveDB(); renderSidebar(); render(); }catch(e){}
+  tkLeaseNote(true);
+}
+async function tkLogin(un,pass){
+  const box=document.querySelector('#lockscreen .ls-box'); if(box) box.style.opacity='.6';
+  let res=null, net=false;
+  try{ const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),12000); const r=await fetch(syncUrl('/api/login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:un,password:pass}),signal:ctl.signal}); clearTimeout(t); res=await r.json().catch(()=>({})); res.status=r.status; }catch(e){ net=true; }
+  if(net||(res&&res.status>=500)) return tkOffline(un,pass,res&&res.error?('خطأ في الخادم: '+res.error):'');
+  if(res.status===200&&res.ticket) return tkAccept(un,pass,res);
+  if(res.error==='lock') return lsShow('الحساب مقفل مؤقتاً — حاول بعد '+Math.ceil((res.wait||300)/60)+' دقائق');
+  if(res.error==='disabled'){ const c=credAll(); delete c[un]; credSave(c); return lsShow('هذا الحساب موقوف'); }
+  return lsShow(res.left!==undefined&&res.left<=2?('بيانات الدخول غير صحيحة — تبقى '+res.left+' محاولات'):'اسم المستخدم أو كلمة المرور غير صحيحة');
+}
+function tkLeaseNote(offline){
+  if(!TICKET) return; const left=TICKET.exp-Date.now(); if(left<=0) return;
+  if(offline||left<864e5){ if(!TK_WARNED||offline){ TK_WARNED=true; const h=Math.floor(left/36e5); toast('تعمل بدون اتصال — اتصل بالإنترنت خلال '+(h>=24?Math.floor(h/24)+' يوم':h+' ساعة'),h<24?'err':'ok'); } }
+}
+function tkTick(){
+  clockMark(); if(!CUR||!TICKET||!tkMode()) return;
+  if(Date.now()>TICKET.exp) return tkExpire('انتهت مدة العمل بدون اتصال — اتصل بالإنترنت وسجّل الدخول');
+  if(clockBack()) return tkExpire('تاريخ الجهاز رجع للخلف — اتصل بالإنترنت وسجّل الدخول');
+  if(TICKET.exp-Date.now()<864e5) tkLeaseNote(false);
+}
+function tkExpire(msg){ try{ audit('lock','قفل: '+msg); saveDB(); }catch(e){} CUR=null; TICKET=null; sessionSave(); applyCostClass(); lsShow(msg); }
+setInterval(tkTick,60000);
+try{ tkApplyCols(); }catch(e){}
+/* يُستدعى من المزامنة */
+function tkOnSync(res){
+  if(res&&res.ticket&&TICKET){ TICKET.t=res.ticket; TICKET.exp=res.exp; TK_WARNED=false; const c=credAll(); if(c[TICKET.un]){ c[TICKET.un].ticket=res.ticket; c[TICKET.un].exp=res.exp; credSave(c); } }
+}
+function tkOnAuthError(code){
+  if(code==='acct'){ const c=credAll(); if(TICKET) delete c[TICKET.un]; credSave(c); tkExpire('تم إيقاف حسابك — راجع مالك الشركة'); }
+  else tkExpire('انتهت الجلسة — سجّل الدخول من جديد (يلزم اتصال بالإنترنت)');
+}
+/* ---- أول تشغيل: إنشاء مالك الشركة على الخادم ---- */
+function tkFirstRunHtml(){
+  return `<form class="ls-box" style="max-width:380px" onsubmit="tkSetup();return false;">${lsBrand()}<div class="ls-sub">أول تشغيل للنظام — سجّل بيانات مالك الشركة</div>
+    <div class="ls-form"><input id="fr_name" placeholder="الاسم الكامل" autocomplete="off"><input id="fr_user" placeholder="اسم المستخدم (بدون مسافات)" autocomplete="off" autocapitalize="off"><input id="fr_pin" type="password" placeholder="كلمة المرور (4 أحرف على الأقل)" autocomplete="new-password"><input id="fr_pin2" type="password" placeholder="أعد كتابة كلمة المرور" autocomplete="new-password"><input id="fr_code" placeholder="رمز التهيئة (SETUP_CODE من Cloudflare)" autocomplete="off" dir="ltr"></div>
+    <button class="btn btn-primary" type="submit" style="width:100%;margin-top:10px">إنشاء الحساب والدخول</button>
+    <div class="ls-note">يُحفظ الحساب على الخادم. تضيف بعده الموظفين وتحدد صلاحياتهم وفروعهم.</div></form>`;
+}
+async function tkSetup(){
+  const g=id=>document.getElementById(id).value, name=g('fr_name').trim(), un=g('fr_user').trim().toLowerCase(), p1=g('fr_pin'), p2=g('fr_pin2'), code=g('fr_code').trim();
+  if(!name||!un||/\s/.test(un)){ toast('اكتب الاسم واسم مستخدم بدون مسافات','err'); return; } if(p1.length<4){ toast('كلمة المرور 4 أحرف على الأقل','err'); return; } if(p1!==p2){ toast('كلمتا المرور غير متطابقتين','err'); return; } if(!code){ toast('اكتب رمز التهيئة','err'); return; }
+  seedRoles(); const rd=JSON.parse(JSON.stringify(byId(DB.roles,'role_admin')||ROLE_PRESETS[0]));
+  try{ const r=await fetch(syncUrl('/api/setup'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,username:un,name,password:p1,rdef:rd})}); const j=await r.json().catch(()=>({}));
+    if(r.status===200&&j.ticket){ j.status=200; return tkAccept(un,p1,j); }
+    if(j.error==='code') toast('رمز التهيئة غير صحيح','err'); else if(j.error==='exists'){ toast('الحسابات موجودة — سجّل الدخول','err'); lsShow(); } else if(/SETUP_CODE|TICKET_SECRET/.test(j.error||'')) toast('لم تُضف متغيرات Cloudflare السرية (TICKET_SECRET / SETUP_CODE)','err'); else toast('تعذر الإنشاء: '+(j.error||r.status),'err');
+  }catch(e){ toast('تعذر الاتصال بالخادم — تأكد من الإنترنت','err'); }
+}
+/* ---- إدارة الحسابات من الخادم ---- */
+async function tkApi(body){
+  const r=await fetch(syncUrl('/api/account'),{method:'POST',headers:{'Content-Type':'application/json','X-Ticket':TICKET?TICKET.t:''},body:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); j.status=r.status; return j;
+}
+async function tkLoadAccts(){ try{ const j=await tkApi({action:'list'}); if(j.users){ ACCT_LIST=j.users; try{ localStorage.setItem('inkman_acctlist',JSON.stringify(j.users)); }catch(e){} } else if(j.error==='ticket'||j.error==='acct') tkOnAuthError(j.error); }catch(e){ try{ ACCT_LIST=ACCT_LIST||JSON.parse(localStorage.getItem('inkman_acctlist')||'null'); }catch(_){} } if(currentRoute==='users') render(); }
+function tkUsersHtml(){
+  if(ACCT_LIST===null){ setTimeout(tkLoadAccts,50); return `<div class="page-head"><div><h1>المستخدمون والصلاحيات</h1></div></div><div class="card muted">جارٍ تحميل الحسابات من الخادم...</div>`; }
+  return `<div class="page-head"><div><h1>المستخدمون والصلاحيات</h1><div class="desc">حسابات الدخول محفوظة على الخادم، ويُسجَّل كل ما يفعله المستخدمون في سجل العمليات. إنشاء الحساب وتغيير كلمة المرور يتطلبان اتصالاً بالإنترنت.</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary" onclick="openUserForm()">${ICON_PLUS}مستخدم جديد</button><button class="btn" onclick="openRolesMgr()">الأدوار والصلاحيات</button><button class="btn" onclick="ACCT_LIST=null;render()">تحديث</button></div></div>
+    <div class="card"><div class="table-wrap"><table><thead><tr><th>المستخدم</th><th>اسم الدخول</th><th>الدور</th><th>الفروع</th><th>الحالة</th><th></th></tr></thead><tbody>
+    ${ACCT_LIST.map(u=>`<tr><td><b>${escapeHtml(u.name)}</b></td><td dir="ltr" style="text-align:right">${escapeHtml(u.un)}</td><td>${escapeHtml((u.rdef&&u.rdef.name)||u.role)}</td><td>${u.br==='*'?'كل الفروع':(u.br||[]).map(b=>escapeHtml(brName(b))).join('، ')||'—'}</td><td>${u.act?pill('نشط','ok'):pill('موقوف','mute')}</td><td><div style="display:flex;gap:2px;justify-content:flex-end;">${iconBtn(ICON_EDIT,'تعديل',`openUserForm('${u.id}')`)}</div></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><h3>إعدادات الدخول</h3><div class="field"><label>قفل الشاشة تلقائياً بعد (دقائق من الخمول، 0 للتعطيل)</label><input type="number" min="0" value="${DB.settings.lockMin===undefined?5:DB.settings.lockMin}" onchange="DB.settings.lockMin=Math.max(0,Number(this.value)||0);saveDB();toast('تم الحفظ','ok')" style="max-width:160px;"></div>
+    <div class="muted" style="font-size:12.5px;margin-top:6px;">مدة العمل بدون اتصال تحددها من الخادم (المتغير LEASE_DAYS، الافتراضي 3 أيام). <button class="btn btn-sm" onclick="tkSelfPass()">تغيير كلمة مروري</button></div></div>`;
+}
+function tkOpenForm(id){
+  const u=id?(ACCT_LIST||[]).find(x=>x.id===id):null; seedRoles();
+  const sel=u?(u.br==='*'?['*']:(u.br||[])):[];
+  openModal({title:u?'تعديل مستخدم':'مستخدم جديد',bodyHtml:`
+    <div class="field"><label>الاسم</label><input id="uf_name" value="${escapeHtml(u?u.name:'')}"></div>
+    <div class="field-row"><div class="field"><label>اسم المستخدم (للدخول)</label><input id="uf_un" dir="ltr" value="${escapeHtml(u?u.un:'')}" autocomplete="off" autocapitalize="off"></div>
+    <div class="field"><label>كلمة المرور (4 أحرف على الأقل)${u?' — اتركها فارغة بلا تغيير':''}</label><input id="uf_pin" type="password" autocomplete="new-password"></div></div>
+    <div class="field-row"><div class="field"><label>الدور</label><select id="uf_role">${DB.roles.map(r=>`<option value="${r.id}" ${u&&u.role===r.id?'selected':''}>${escapeHtml(r.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>ربط بموظف (للعمولة، اختياري)</label><select id="uf_eng"><option value="">— بلا —</option>${DB.engineers.map(e=>`<option value="${e.id}" ${u&&u.eng===e.id?'selected':''}>${escapeHtml(e.name)}</option>`).join('')}</select></div></div>
+    <div class="card" style="margin-top:6px;"><h3>الفروع المسموح العمل فيها</h3>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:400;"><input type="checkbox" id="uf_allbr" style="width:auto;" ${sel[0]==='*'?'checked':''} onchange="document.querySelectorAll('.uf_br').forEach(c=>c.disabled=this.checked)"> كل الفروع (للمالك فقط)</label>
+      ${BRANCHES.map(b=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400;"><input type="checkbox" class="uf_br" value="${b.id}" style="width:auto;" ${sel.indexOf(b.id)>=0?'checked':''} ${sel[0]==='*'?'disabled':''}> ${escapeHtml(b.name)}</label>`).join('')}</div>
+    ${u?`<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:8px;"><input type="checkbox" id="uf_active" style="width:auto;" ${u.act?'checked':''}> نشط (إلغاء التحديد يوقفه فوراً بدل الحذف)</label>`:''}`,
+    footHtml:`<button class="btn" onclick="closeModal()">إلغاء</button><button class="btn btn-primary" onclick="tkSaveUser('${id||''}')">حفظ</button>`});
+}
+async function tkSaveUser(id){
+  if(!can('set','a')&&!can('set','e')){ toast('لا تملك صلاحية','err'); return; }
+  const g=i=>document.getElementById(i), name=g('uf_name').value.trim(), un=g('uf_un').value.trim().toLowerCase(), pass=g('uf_pin').value, role=g('uf_role').value, eng=g('uf_eng').value;
+  const all=g('uf_allbr').checked, brs=[...document.querySelectorAll('.uf_br:checked')].map(c=>c.value);
+  if(!name||!un||/\s/.test(un)){ toast('اكتب الاسم واسم مستخدم بدون مسافات','err'); return; }
+  if(!id&&pass.length<4||(pass&&pass.length<4)){ toast('كلمة المرور 4 أحرف على الأقل','err'); return; }
+  if(!all&&!brs.length){ toast('اختر فرعاً واحداً على الأقل','err'); return; }
+  const act=g('uf_active'); const rdef=JSON.parse(JSON.stringify(byId(DB.roles,role)||{id:role}));
+  try{ const j=await tkApi({action:'save',user:{id:id||undefined,username:un,name,role,rdef,br:all?'*':brs,eng,password:pass||undefined,active:act?act.checked:true}});
+    if(j.ok){ audit(id?'update':'create',(id?'تعديل':'إنشاء')+' حساب «'+name+'» ('+un+')',{sens:1}); ACCT_LIST=null; closeModal(); toast('تم حفظ المستخدم','ok'); render(); return; }
+    const m={dup:'اسم المستخدم مستخدم لشخص آخر',weak:'كلمة المرور قصيرة',perm:'لا تملك صلاحية هذا الإجراء',self:'لا تستطيع إيقاف حسابك',username:'اسم المستخدم غير صالح',ticket:'انتهت الجلسة',acct:'الحساب موقوف'}[j.error];
+    if(j.error==='ticket'||j.error==='acct') return tkOnAuthError(j.error); toast(m||('تعذر الحفظ: '+(j.error||j.status)),'err');
+  }catch(e){ toast('إدارة الحسابات تتطلب اتصالاً بالإنترنت','err'); }
+}
+function tkSelfPass(){
+  openModal({title:'تغيير كلمة المرور',bodyHtml:`<div class="field"><label>كلمة المرور الحالية</label><input id="sp_old" type="password" autocomplete="current-password"></div><div class="field"><label>الجديدة (4 أحرف على الأقل)</label><input id="sp_new" type="password" autocomplete="new-password"></div>`,footHtml:`<button class="btn" onclick="closeModal()">إلغاء</button><button class="btn btn-primary" onclick="tkSelfPassGo()">حفظ</button>`});
+}
+async function tkSelfPassGo(){
+  const o=document.getElementById('sp_old').value, n=document.getElementById('sp_new').value; if(n.length<4){ toast('كلمة المرور الجديدة قصيرة','err'); return; }
+  try{ const j=await tkApi({action:'selfpass',oldPassword:o,newPassword:n}); if(j.ok&&j.ticket){ await tkAccept(TICKET.un,n,j); closeModal(); toast('تم تغيير كلمة المرور','ok'); } else toast('كلمة المرور الحالية غير صحيحة','err'); }catch(e){ toast('يتطلب اتصالاً بالإنترنت','err'); }
+}
+async function tkPushRole(r){ if(!tkMode()||!TICKET) return; try{ const j=await tkApi({action:'setrole',rdef:JSON.parse(JSON.stringify(r))}); if(!j.ok) toast('لم تُحدَّث صلاحيات هذا الدور على الخادم — أعد الحفظ وأنت متصل','err'); else ACCT_LIST=null; }catch(e){ toast('لم تُحدَّث صلاحيات الدور على الخادم (لا اتصال) — أعد الحفظ عند الاتصال','err'); } }
 
 /* إخفاء التكلفة والأرباح عن الأدوار التي لا تملك الصلاحية (طبقة عرض) */
 var COST_RE=/تكلف|ربح|هامش|الربحية|سعر الشراء/;
@@ -5577,26 +5790,28 @@ function costScrub(){
 new MutationObserver(()=>{ if(document.body.classList.contains('no-cost')) costScrub(); }).observe(document.body,{childList:true,subtree:true});
 /* ---------- إدارة المستخدمين والأدوار ---------- */
 function renderUsers(){
-  seedRoles();
+  seedRoles(); if(tkMode()) return tkUsersHtml();
   if(!usersOn()) return `<div class="page-head"><div><h1>المستخدمون والصلاحيات</h1><div class="desc">الحسابات غير مفعّلة في فرع «${escapeHtml(brName(curBr()))}»: يستطيع أي شخص يفتح النظام فعل كل شيء.</div></div></div><div class="card"><button class="btn btn-primary" onclick="UI['noAuth_'+curBr()]=false;saveUI();lsFirstRun()">تفعيل الحسابات وإنشاء المدير</button></div>`;
-  return `<div class="page-head"><div><h1>المستخدمون والصلاحيات</h1><div class="desc">لفرع «${escapeHtml(brName(curBr()))}». كل مستخدم يدخل برمز سري، وما يفعله يُسجَّل في سجل العمليات.</div></div>
+  return `<div class="page-head"><div><h1>المستخدمون والصلاحيات</h1><div class="desc">لفرع «${escapeHtml(brName(curBr()))}». كل مستخدم يدخل باسم مستخدم وكلمة مرور، وما يفعله يُسجَّل في سجل العمليات.</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary" onclick="openUserForm()">${ICON_PLUS}مستخدم جديد</button><button class="btn" onclick="openRolesMgr()">الأدوار والصلاحيات</button></div></div>
-    <div class="card"><div class="table-wrap"><table><thead><tr><th>المستخدم</th><th>الدور</th><th>الموظف المرتبط</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead><tbody>
-    ${(DB.users||[]).map(u=>{ const r=byId(DB.roles,u.role), e=u.engineerId?byId(DB.engineers,u.engineerId):null; return `<tr><td><b>${escapeHtml(u.name)}</b></td><td>${escapeHtml(r?r.name:'—')}</td><td>${e?escapeHtml(e.name):'—'}</td><td>${u.lastLogin?new Date(u.lastLogin).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'لم يدخل'}</td><td>${u.active?pill('نشط','ok'):pill('موقوف','mute')}</td>
+    <div class="card"><div class="table-wrap"><table><thead><tr><th>المستخدم</th><th>اسم الدخول</th><th>الدور</th><th>الموظف المرتبط</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead><tbody>
+    ${(DB.users||[]).map(u=>{ const r=byId(DB.roles,u.role), e=u.engineerId?byId(DB.engineers,u.engineerId):null; return `<tr><td><b>${escapeHtml(u.name)}</b></td><td dir="ltr" style="text-align:right">${escapeHtml(u.username||u.name)}</td><td>${escapeHtml(r?r.name:'—')}</td><td>${e?escapeHtml(e.name):'—'}</td><td>${u.lastLogin?new Date(u.lastLogin).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'لم يدخل'}</td><td>${u.active?pill('نشط','ok'):pill('موقوف','mute')}</td>
       <td><div style="display:flex;gap:2px;justify-content:flex-end;">${iconBtn(ICON_EDIT,'تعديل',`openUserForm('${u.id}')`)}</div></td></tr>`; }).join('')}
     </tbody></table></div></div>
     <div class="card"><h3>إعدادات الدخول</h3><div class="field"><label>قفل الشاشة تلقائياً بعد (دقائق من الخمول، 0 للتعطيل)</label><input id="f_lockmin" type="number" min="0" value="${DB.settings.lockMin===undefined?5:DB.settings.lockMin}" onchange="DB.settings.lockMin=Math.max(0,Number(this.value)||0);saveDB();toast('تم الحفظ','ok')" style="max-width:160px;"></div></div>`;
 }
 function openUserForm(id){
+  if(tkMode()) return tkOpenForm(id);
   const u=id?byId(DB.users,id):null; seedRoles();
   const others=BRANCHES.filter(b=>b.id!==curBr());
   openModal({title:u?'تعديل مستخدم':'مستخدم جديد',bodyHtml:`
     <div class="field"><label>الاسم</label><input id="uf_name" value="${escapeHtml(u?u.name:'')}"></div>
+    <div class="field"><label>اسم المستخدم (للدخول)</label><input id="uf_un" value="${escapeHtml(u?(u.username||u.name):'')}" autocomplete="off" autocapitalize="off"></div>
     <div class="field-row"><div class="field"><label>الدور</label><select id="uf_role">${DB.roles.map(r=>`<option value="${r.id}" ${u&&u.role===r.id?'selected':''}>${escapeHtml(r.name)}</option>`).join('')}</select></div>
-    <div class="field"><label>الرمز السري (4 أرقام)${u?' — اتركه فارغاً بلا تغيير':''}</label><input id="uf_pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></div></div>
+    <div class="field"><label>كلمة المرور (4 أحرف على الأقل)${u?' — اتركها فارغة بلا تغيير':''}</label><input id="uf_pin" type="password" autocomplete="new-password"></div></div>
     <div class="field"><label>ربط بموظف (لحساب العمولة، اختياري)</label><select id="uf_eng"><option value="">— بلا —</option>${DB.engineers.map(e=>`<option value="${e.id}" ${u&&u.engineerId===e.id?'selected':''}>${escapeHtml(e.name)}</option>`).join('')}</select></div>
     ${u?`<label style="display:flex;gap:8px;align-items:center;font-weight:400;"><input type="checkbox" id="uf_active" style="width:auto;" ${u.active?'checked':''}> نشط (إلغاء التحديد يوقفه بدل الحذف)</label>`:''}
-    ${others.length?`<div class="card" style="margin-top:10px;"><h3>نسخ هذا المستخدم لفروع أخرى</h3><div class="muted" style="font-size:12px;margin-bottom:6px;">ليستطيع الدخول فيها بنفس الرمز.</div>${others.map(b=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400;"><input type="checkbox" class="uf_br" value="${b.id}" style="width:auto;"> ${escapeHtml(b.name)}</label>`).join('')}</div>`:''}`,
+    ${others.length?`<div class="card" style="margin-top:10px;"><h3>نسخ هذا المستخدم لفروع أخرى</h3><div class="muted" style="font-size:12px;margin-bottom:6px;">ليستطيع الدخول فيها بنفس اسم المستخدم وكلمة المرور. (مالك الشركة يدخل كل الفروع تلقائياً.)</div>${others.map(b=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400;"><input type="checkbox" class="uf_br" value="${b.id}" style="width:auto;"> ${escapeHtml(b.name)}</label>`).join('')}</div>`:''}`,
     footHtml:`<button class="btn" onclick="closeModal()">إلغاء</button><button class="btn btn-primary" onclick="saveUser('${id||''}')">حفظ</button>`});
 }
 function brPatch(bid,fn){ try{ const k=brKey(bid); const raw=localStorage.getItem(k); const d=raw?Object.assign(defaultDB(),JSON.parse(raw)):defaultDB(); fn(d); localStorage.setItem(k,JSON.stringify(d)); return true; }catch(e){ return false; } }
@@ -5605,14 +5820,15 @@ function saveUser(id){
   const name=document.getElementById('uf_name').value.trim(), role=document.getElementById('uf_role').value, pin=document.getElementById('uf_pin').value, eng=document.getElementById('uf_eng').value;
   if(!name){ toast('اكتب الاسم','err'); return; }
   let u=id?byId(DB.users,id):null;
-  if(!u&&!/^\d{4}$/.test(pin)){ toast('الرمز السري يجب أن يكون 4 أرقام','err'); return; }
-  if(pin&&!/^\d{4}$/.test(pin)){ toast('الرمز السري يجب أن يكون 4 أرقام','err'); return; }
-  if((DB.users||[]).some(x=>x.id!==id&&x.active&&x.name===name)){ toast('الاسم مستخدم لمستخدم آخر','err'); return; }
+  const un=(document.getElementById('uf_un').value||'').trim().toLowerCase();
+  if(!un||/\s/.test(un)){ toast('اسم المستخدم مطلوب وبدون مسافات','err'); return; }
+  if((!u||pin)&&pin.length<4){ toast('كلمة المرور 4 أحرف على الأقل','err'); return; }
+  if((DB.users||[]).some(x=>x.id!==id&&x.active&&unameOf(x)===un)){ toast('اسم المستخدم مستخدم لشخص آخر','err'); return; }
   if(u&&u.role==='role_admin'&&role!=='role_admin'&&DB.users.filter(x=>x.active&&x.role==='role_admin'&&x.id!==u.id).length===0){ toast('لا بد أن يبقى مدير عام واحد نشط على الأقل','err'); return; }
   const act=document.getElementById('uf_active'); if(u&&act&&!act.checked&&u.id===CUR.id){ toast('لا تستطيع إيقاف حسابك','err'); return; }
   if(u&&act&&!act.checked&&u.role==='role_admin'&&DB.users.filter(x=>x.active&&x.role==='role_admin'&&x.id!==u.id).length===0){ toast('لا بد أن يبقى مدير عام واحد نشط على الأقل','err'); return; }
   if(!u){ u={id:uid(),active:true,createdAt:todayStr()}; DB.users.push(u); }
-  u.name=name; u.role=role; u.engineerId=eng; if(act) u.active=act.checked;
+  u.name=name; u.username=un; u.role=role; u.engineerId=eng; if(act) u.active=act.checked;
   if(pin){ u.salt=Math.random().toString(36).slice(2,10); u.pin=pinHash(pin,u.salt); }
   const copyTo=[...document.querySelectorAll('.uf_br:checked')].map(c=>c.value);
   copyTo.forEach(b=>brPatch(b,d=>{ d.roles=d.roles||[]; DB.roles.forEach(r=>{ if(r.id===role&&!d.roles.some(x=>x.id===r.id)) d.roles.push(JSON.parse(JSON.stringify(r))); }); d.users=d.users||[]; const i=d.users.findIndex(x=>x.id===u.id); const cp=JSON.parse(JSON.stringify(u)); cp.engineerId=''; if(i>=0) d.users[i]=cp; else d.users.push(cp); }));
@@ -5642,7 +5858,7 @@ function saveRole(id){
   let r=id?byId(DB.roles,id):null; if(!r){ r={id:'role_'+uid()}; DB.roles.push(r); }
   if(r.id==='role_admin'){ PERM_MODS.forEach(m=>{ if(m[0]!=='rep') perms[m[0]]='vaed'; else perms[m[0]]='v'; }); }
   r.name=name; r.maxDisc=Math.min(100,Math.max(0,Number(document.getElementById('rf_disc').value)||0)); r.cost=document.getElementById('rf_cost').checked; r.global=r.id==='role_admin'?true:document.getElementById('rf_global').checked; r.perms=perms;
-  saveDB(); toast('تم حفظ الدور','ok'); applyCostClass(); openRolesMgr();
+  saveDB(); toast('تم حفظ الدور','ok'); applyCostClass(); tkPushRole(r); openRolesMgr();
 }
 function deleteRole(id){ DB.roles=DB.roles.filter(r=>r.id!==id); saveDB(); openRolesMgr(); }
 
@@ -5686,7 +5902,7 @@ function brOps(bid){
   const D=brData(bid)||defaultDB();
   return {D:D,commit:function(){ localStorage.setItem(brKey(bid),JSON.stringify(D)); }};
 }
-function canTransfer(){ return !usersOn()||isGlobalAdmin(); }
+function canTransfer(){ return isGlobalAdmin(); }
 var TR={from:'',to:'',q:''};
 function openTransfer(itemId){
   if(!canTransfer()){ toast('النقل بين الفروع للمدير العام فقط','err'); return; }
@@ -5787,9 +6003,101 @@ function salesTabs(){
   return `<div class="rpt-tabs" style="margin-bottom:10px;">${tabs.map(t=>`<button class="${SALES_TAB===t[0]?'active':''}" onclick="SALES_TAB='${t[0]}';render()">${t[1]} <small>(${t[2]})</small></button>`).join('')}</div>`;
 }
 
+/* ===================== معالج الخطوات + حفظ المسودات تلقائياً ===================== */
+var WZ={pos:1,sell:1,orderNew:1};
+const WZ_NAMES={pos:['الخدمات والقطع','الزبون والجهاز','الدفع','المراجعة'],sell:['الأصناف','الزبون','الدفع','المراجعة والإتمام'],orderNew:['الخدمات','العميل والموعد','الدفع','المراجعة والحفظ']};
+function wzOn(){ return !UI.wizOff; }
+function wzToggle(){ UI.wizOff=!UI.wizOff; saveUI(); render(); }
+function wzTag(el,steps){ el.setAttribute('data-wz',steps); }
+function wzApply(){
+  const R=currentRoute; if(!WZ_NAMES[R]) return;
+  const grid=document.querySelector('#content .pos-grid'); if(!grid) return;
+  const rc=grid.querySelector('.pos-receipt'), cat=grid.querySelector('.pos-catalog'); if(!rc||!cat) return;
+  const head=document.querySelector('#content .page-head');
+  const old=document.getElementById('wz-bar'); if(old) old.remove();
+  const sw=document.createElement('div'); sw.id='wz-bar';
+  if(!wzOn()){ sw.className='wz-bar'; sw.innerHTML=`<button class="gate-link" onclick="wzToggle()" style="color:var(--ink-soft)">عرض بالخطوات</button>`; grid.parentNode.insertBefore(sw,grid); return; }
+  grid.classList.add('wz-on');
+  wzTag(cat,'1');
+  let phase='pre', firstLast=true; const kids=[...rc.children];
+  kids.forEach(k=>{
+    if(k.id&&/-held$/.test(k.id)) wzTag(k,'1');
+    else if(k.classList.contains('pos-cart')){ wzTag(k,'1'); phase='cart'; }
+    else if(k.classList.contains('pos-sum')){ wzTag(k,'3'); phase='sum'; }
+    else if(phase==='pre') wzTag(k,'2');
+    else if(phase==='sum'&&k.classList.contains('field')) wzTag(k,'3');
+    else wzTag(k,'4');
+  });
+  const mini=document.createElement('div'); mini.className='wz-mini'; mini.id='wz-mini'; wzTag(mini,'2,3'); const cartEl=rc.querySelector('.pos-cart'); rc.insertBefore(mini,rc.firstChild===cartEl?cartEl:rc.firstChild);
+  const rev=document.createElement('div'); rev.id='wz-review'; wzTag(rev,'4'); const firstFour=rc.querySelector('[data-wz="4"]'); rc.insertBefore(rev,firstFour);
+  const ft=document.createElement('div'); ft.className='wz-foot'; ft.id='wz-foot'; rc.appendChild(ft);
+  sw.className='wz-bar'; grid.parentNode.insertBefore(sw,grid);
+  wzShow(WZ[R]||1,true);
+}
+function wzShow(n,quiet){
+  const R=currentRoute; if(!WZ_NAMES[R]) return; WZ[R]=n;
+  const grid=document.querySelector('#content .pos-grid'); if(!grid||!grid.classList.contains('wz-on')) return;
+  grid.classList.toggle('wz-solo',n>1);
+  grid.querySelectorAll('[data-wz]').forEach(e=>{ const on=e.getAttribute('data-wz').split(',').indexOf(String(n))>=0; e.classList.toggle('wz-hide',!on); });
+  const names=WZ_NAMES[R];
+  document.getElementById('wz-bar').innerHTML=names.map((t,i)=>`<button class="wz-step ${i+1===n?'cur':''} ${i+1<n?'done':''}" onclick="wzGo(${i+1})"><span>${i+1<n?'✓':i+1}</span>${t}</button>`).join('')+`<button class="gate-link" onclick="wzToggle()" style="color:var(--ink-soft);margin-inline-start:auto;">عرض كل شيء</button>`;
+  document.getElementById('wz-foot').innerHTML=(n>1?`<button class="btn" onclick="wzGo(${n-1})">السابق</button>`:'<span></span>')+(n<4?`<button class="btn btn-primary" onclick="wzGo(${n+1})">التالي: ${names[n]}</button>`:'');
+  if(n===4) wzReview();
+  if(n===2||n===3) wzMini();
+  if(!quiet){ try{ window.scrollTo(0,0); }catch(e){} }
+}
+function wzState(){
+  const R=currentRoute;
+  if(R==='pos'){ const t=posTotals(); return {S:POS,lines:POS.lines,t,paid:t.paid,cust:POS.name}; }
+  if(R==='sell'){ const t=sellTotals(); return {S:SELL,lines:SELL.lines,t,paid:t.paid,cust:SELL.name}; }
+  const lines=ORD.lines.map(l=>Object.assign({},l,{qty:ordLineQty(l)})); const t=orderTotals({lines,discount:ORD.discount,discType:ORD.discType,taxPct:posTax()});
+  return {S:ORD,lines,t,paid:posNum(ORD.deposit),cust:ORD.name};
+}
+function wzMini(){ const el=document.getElementById('wz-mini'); if(!el) return; try{ const s=wzState(); el.innerHTML=`<b>${s.lines.length}</b> بند · الإجمالي <b>${fmtMoney(s.t.total)}</b>${s.cust?' · '+escapeHtml(s.cust):''}`; }catch(e){} }
+function wzReview(){
+  const el=document.getElementById('wz-review'); if(!el) return; const s=wzState(); const R=currentRoute;
+  const meth={cash:'نقدي',bank:'بنكي',card:'بطاقة',other:'أخرى'}[s.S.method]||s.S.method||'';
+  const rest=Math.max(0,s.t.total-s.paid);
+  el.innerHTML=`<div class="wz-rev"><h3>مراجعة قبل الإتمام</h3>
+    <div class="wz-rev-row"><span>الزبون</span><b>${escapeHtml(s.cust||'زبون عابر')}${s.S.phone?' — '+escapeHtml(s.S.phone):''}</b></div>
+    <table class="wz-rev-t"><tbody>${s.lines.map(l=>`<tr><td>${escapeHtml(l.desc||l.name||'')}</td><td>${fmtNum(posNum(l.qty))} × ${fmtMoney(posNum(l.price))}</td><td><b>${fmtMoney(posNum(l.qty)*posNum(l.price))}</b></td></tr>`).join('')}</tbody></table>
+    <div class="wz-rev-row"><span>الخصم</span><b>${fmtMoney(s.t.disc)}</b></div>
+    <div class="wz-rev-row tot"><span>الإجمالي</span><b>${fmtMoney(s.t.total)}</b></div>
+    <div class="wz-rev-row"><span>${R==='orderNew'?'العربون':'المدفوع'} (${meth})</span><b>${fmtMoney(s.paid)}</b></div>
+    <div class="wz-rev-row"><span>المتبقي دين</span><b style="color:${rest>0?'var(--red)':'inherit'}">${fmtMoney(rest)}</b></div></div>`;
+}
+function wzGo(n){
+  const R=currentRoute; const s=wzState();
+  if(n>1&&!s.lines.length){ toast('أضف بنداً واحداً على الأقل أولاً','err'); n=1; }
+  else if(n>2&&R==='orderNew'&&!(s.S.name||'').trim()&&!s.S.customerId){ toast('اكتب اسم العميل','err'); n=2; }
+  wzShow(n);
+}
+(function(){ const f=window.afterRenderHook; window.afterRenderHook=function(){ if(typeof f==='function') f.apply(this,arguments); try{ wzApply(); }catch(e){ console.error(e); } }; })();
+['posRefresh','sellRefresh','ordRefresh'].forEach(n=>{ const f=window[n]; if(typeof f==='function') window[n]=function(){ const r=f.apply(this,arguments); try{ if(document.getElementById('wz-mini')){ wzMini(); if(WZ[currentRoute]===4) wzReview(); } }catch(e){} return r; }; });
+/* بعد الإتمام أو المسح نعود للخطوة الأولى */
+['posReset','sellReset','ordReset'].forEach(n=>{ const f=window[n]; if(typeof f==='function') window[n]=function(){ WZ.pos=WZ.sell=WZ.orderNew=1; return f.apply(this,arguments); }; });
+
+/* ---- المسودات ---- */
+const DRAFTS=[['pos','POS',()=>POS,x=>{ POS=x; }],['sell','SELL',()=>SELL,x=>{ SELL=x; }],['ord','ORD',()=>ORD,x=>{ ORD=x; }]];
+var DRAFT_LAST={};
+function draftKey(k){ return 'inkman_draft_'+curBr()+'_'+k; }
+function draftEmpty(s){ return !s||(!(s.lines&&s.lines.length)&&!(s.name||'').trim()); }
+function draftSave(){
+  DRAFTS.forEach(d=>{ try{ const s=d[2](); const key=draftKey(d[0]);
+    if(!s||s.id||draftEmpty(s)){ if(DRAFT_LAST[key]!==null){ localStorage.removeItem(key); DRAFT_LAST[key]=null; } return; }
+    const js=JSON.stringify(s); if(DRAFT_LAST[key]===js) return; localStorage.setItem(key,JSON.stringify({ts:Date.now(),s:s})); DRAFT_LAST[key]=js; }catch(e){} });
+}
+function draftRestore(){
+  const got=[]; DRAFTS.forEach(d=>{ try{ const raw=localStorage.getItem(draftKey(d[0])); if(!raw) return; const o=JSON.parse(raw); if(!o||Date.now()-o.ts>864e5||draftEmpty(o.s)){ localStorage.removeItem(draftKey(d[0])); return; }
+    const cur=d[2](); if(cur&&!draftEmpty(cur)) return; d[3](Object.assign(cur||{},o.s)); DRAFT_LAST[draftKey(d[0])]=JSON.stringify(d[2]()); got.push({pos:'إيصال صيانة',sell:'بيع من المخزون',ord:'طلب'}[d[0]]); }catch(e){} });
+  if(got.length) setTimeout(()=>toast('تم استرجاع مسودة غير مكتملة: '+got.join('، '),'ok'),1200);
+}
+setInterval(draftSave,2500);
+
 try{ plSeed(); }catch(e){ console.error(e); }
 try{ applyRecurringExpenses(); }catch(e){ console.error(e); }
 try{ authInit(); }catch(e){ console.error(e); }
+try{ if(!POS) posReset(); if(!SELL) sellReset(); if(!ORD) ordReset(); draftRestore(); }catch(e){ console.error(e); }
 try{ render(); }catch(e){ console.error(e); }
 (function(){
   const sp=document.getElementById('splash'), si=document.getElementById('splash-logo');
