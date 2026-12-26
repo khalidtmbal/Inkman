@@ -1370,7 +1370,7 @@ function renderSidebar(){
     html += `</div>`;
   });
   html += userChipHtml();
-  html += `<div class="sidebar-foot">INK MAN · ${dsn?'التصميم والطباعة':'الطابعات والأحبار'}<br><span style="opacity:.7">الإصدار 2026.12.26-ب — حركة وهوية الفروع وترويسة موحدة</span></div>`;
+  html += `<div class="sidebar-foot">INK MAN · ${dsn?'التصميم والطباعة':'الطابعات والأحبار'}<br><span style="opacity:.7">الإصدار 2026.12.26-ج — حسابات الموظفين: حالة الدفع والتنبيهات</span></div>`;
   const sbEl=document.getElementById('sidebar'); const keepTop=sbEl.scrollTop; sbEl.innerHTML = html; sbEl.scrollTop=keepTop;
   try{ const a=sbEl.querySelector('.nav-item.active'); if(a) a.scrollIntoView({block:'nearest'}); }catch(e){}
   const tl=document.getElementById('topbar-logo'); if(tl) tl.src=brandLogo();
@@ -1450,7 +1450,7 @@ function smartAlerts(){ const L=[]; const t=todayStr();
     if(d<=7&&Number(v.discountPct||0)>=30) L.push({severity:'warn',title:'خصم كبير',subtitle:v.code+' — '+v.discountPct+'%',route:'invoiceDetail',param:v.id,date:v.date});
     if(d<=7&&(v.items||[]).some(l=>l.cost!=null&&Number(l.price)<Number(l.cost)&&Number(l.cost)>0)) L.push({severity:'danger',title:'بيع بأقل من التكلفة',subtitle:v.code,route:'invoiceDetail',param:v.id,date:v.date}); });
   const cc=(DB.cashCloses||[]).filter(c=>Math.abs(c.diff)>0.005); const last=cc.sort((a,b)=>a.date<b.date?1:-1)[0]; if(last&&daysBetween(t,last.date)<=7) L.push({severity:'warn',title:'فرق في إقفال الصندوق',subtitle:fmtDate(last.date)+' — الفرق '+fmtMoney(last.diff),route:'cashclose',date:last.date});
-  return L; }
+  return L.concat(engDueAlerts()); }
 function computeNotifications(){ return (isDesign()?designNotifications():computeNotificationsMaint()).concat(smartAlerts()); }
 function computeNotificationsMaint(){
   const list=[]; const today=todayStr();
@@ -4355,6 +4355,28 @@ function engAccount(engId,from,to){
   return {eng,jobs:jobs.length,labor:sum(jobs,j=>j.labor),parts:sum(jobs,j=>j.partsRev),base:sum(jobs,jobBase),earned,paid,balance:earned-paid,
     rets:rets.length,faulty:rets.filter(r=>r.faulty).length,faultyRate:pct(rets.filter(r=>r.faulty).length,jobs.length),pct:eng?engPct(eng):cfgTechPct()};
 }
+
+/* ---- حالة دفع كل جهاز للموظف: الدفعات تُوزَّع على الأقدم أولاً ---- */
+function engJobStates(engId){
+  const jobs=jobsList().filter(j=>j.engineerId===engId).sort((a,b)=>(a.date||'')<(b.date||'')?-1:1);
+  let rest=sum((DB.payouts||[]).filter(p=>p.engineerId===engId),p=>p.amount);
+  return jobs.map(j=>{ const c=jobCommission(j); const p=Math.max(0,Math.min(c,rest)); rest-=p; return {j,comm:c,paid:p,left:c-p,state:c<=0.005?'none':(c-p<=0.005?'paid':(p>0.005?'part':'unpaid'))}; });
+}
+function engStatePill(st){ return st==='paid'?'<span class="pill pill-ok">✓ تم الدفع</span>':st==='part'?'<span class="pill pill-warn">دُفع جزء</span>':st==='unpaid'?'<span class="pill pill-danger">لم يُدفع</span>':'<span class="pill pill-mute">—</span>'; }
+function openEngStatement(engId){
+  const a=engAccount(engId); const L=engJobStates(engId).filter(x=>x.state!=='none').reverse();
+  const done=a.earned>0.005&&a.balance<=0.005;
+  openModal({title:'كشف حساب — '+a.eng.name, wide:true, bodyHtml:`
+    <div class="grid-kpi" style="margin-bottom:10px;"><div class="kpi-card"><div class="lbl">نسبته</div><div class="val">${a.pct}%</div></div><div class="kpi-card"><div class="lbl">المستحق</div><div class="val">${fmtMoney(a.earned)}</div></div><div class="kpi-card"><div class="lbl">المدفوع</div><div class="val">${fmtMoney(a.paid)}</div></div><div class="kpi-card"><div class="lbl">المتبقي</div><div class="val">${fmtMoney(Math.max(0,a.balance))}</div></div></div>
+    <div style="margin-bottom:10px;">${done?'<span class="pill pill-ok" style="font-size:14px;">✓ تم دفع كل المستحق</span>':(a.balance>0.005?'<span class="pill pill-danger" style="font-size:14px;">لم يُدفع كل المستحق</span>':'')}</div>
+    ${L.length?`<div class="table-wrap"><table><thead><tr><th>الجهاز / الفاتورة</th><th>التاريخ</th><th>أجرة الصيانة</th><th>نصيبه</th><th>المدفوع</th><th>الحالة</th></tr></thead><tbody>${L.map(x=>`<tr><td class="code-cell">${escapeHtml(x.j.code||'')}</td><td>${fmtDate(x.j.date)}</td><td>${fmtMoney(x.j.comm)}</td><td>${fmtMoney(x.comm)}</td><td>${fmtMoney(x.paid)}</td><td>${engStatePill(x.state)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="muted">لا توجد أجهزة محسوبة لهذا الموظف.</div>'}`,
+    footHtml:`<button class="btn" onclick="closeModal()">إغلاق</button>${a.balance>0.005?`<button class="btn btn-primary" onclick="closeModal();openPayoutForm('${engId}')">صرف دفعة</button>`:''}`});
+}
+function engDueAlerts(){
+  const L=[]; (DB.engineers||[]).forEach(e=>{ const a=engAccount(e.id); if(a.balance>0.005){ const unp=engJobStates(e.id).filter(x=>x.left>0.005).length;
+    L.push({severity:'danger',title:e.name+' يستحق '+fmtMoney(a.balance)+' ولم تُدفع له',subtitle:'نسبته '+a.pct+'% من '+a.jobs+' جهاز — دُفع له '+fmtMoney(a.paid)+' — '+unp+' جهاز بانتظار الدفع',route:'techs',date:todayStr()}); } });
+  return L;
+}
 function renderTechAccounts(){
   const list=DB.engineers.map(e=>engAccount(e.id));
   const tot={earned:sum(list,a=>a.earned),paid:sum(list,a=>a.paid),balance:sum(list,a=>a.balance)};
@@ -4366,9 +4388,9 @@ function renderTechAccounts(){
         <div class="field"><label>مدة ضمان الصيانة الافتراضية للتذاكر (أيام)</label><input type="number" min="0" value="${cfgTicketWarranty()}" onchange="DB.settings.ticketWarrantyDays=Math.max(0,Number(this.value)||0);saveDB();"></div>
       </div></div>
     <div class="grid-kpi"><div class="kpi-card"><div class="lbl">مستحق للموظفين (كل الفترة)</div><div class="val">${fmtMoney(tot.earned)}</div></div><div class="kpi-card"><div class="lbl">مدفوع</div><div class="val">${fmtMoney(tot.paid)}</div></div><div class="kpi-card"><div class="lbl">الرصيد المتبقي</div><div class="val">${fmtMoney(tot.balance)}</div></div></div>
-    <div class="card"><h3>الموظفون</h3>${list.length?`<div class="table-wrap"><table><thead><tr><th>الموظف</th><th>الأجهزة</th><th>أجرة الصيانة</th><th>الأساس</th><th>النسبة</th><th>المستحق</th><th>المدفوع</th><th>الرصيد</th><th>مرتجع بسبب العمل</th><th></th></tr></thead><tbody>
-      ${list.map(a=>`<tr><td><b>${escapeHtml(a.eng.name)}</b></td><td>${a.jobs}</td><td>${fmtMoney(a.labor)}</td><td>${fmtMoney(a.base)}</td><td>${a.pct}%${a.eng.pct!=null&&a.eng.pct!==''?' <span class="muted">(خاصة)</span>':''}</td><td>${fmtMoney(a.earned)}</td><td>${fmtMoney(a.paid)}</td><td><b>${fmtMoney(a.balance)}</b></td>
-      <td>${a.faulty} ${a.jobs?'<span class="muted">('+fmtPct(a.faultyRate)+')</span>':''}</td><td><div style="display:flex;gap:4px;"><button class="btn btn-sm" onclick="openPayoutForm('${a.eng.id}')">صرف دفعة</button><button class="btn btn-sm btn-ghost" onclick="openEngineerForm('${a.eng.id}')">النسبة</button></div></td></tr>`).join('')}
+    <div class="card"><h3>الموظفون</h3>${list.length?`<div class="table-wrap"><table><thead><tr><th>الموظف</th><th>الأجهزة</th><th>أجرة الصيانة</th><th>الأساس</th><th>النسبة</th><th>المستحق</th><th>المدفوع</th><th>الرصيد</th><th>الدفع</th><th>مرتجع بسبب العمل</th><th></th></tr></thead><tbody>
+      ${list.map(a=>`<tr><td><b>${escapeHtml(a.eng.name)}</b></td><td>${a.jobs}</td><td>${fmtMoney(a.labor)}</td><td>${fmtMoney(a.base)}</td><td>${a.pct}%${a.eng.pct!=null&&a.eng.pct!==''?' <span class="muted">(خاصة)</span>':''}</td><td>${fmtMoney(a.earned)}</td><td>${fmtMoney(a.paid)}</td><td><b>${fmtMoney(a.balance)}</b></td><td>${a.earned<=0.005?'<span class="pill pill-mute">—</span>':(a.balance<=0.005?'<span class="pill pill-ok">✓ تم الدفع</span>':(a.paid>0.005?'<span class="pill pill-warn">دُفع جزء — متبقي '+fmtMoney(a.balance)+'</span>':'<span class="pill pill-danger">لم يُدفع</span>'))}</td>
+      <td>${a.faulty} ${a.jobs?'<span class="muted">('+fmtPct(a.faultyRate)+')</span>':''}</td><td><div style="display:flex;gap:4px;"><button class="btn btn-sm btn-primary" onclick="openPayoutForm('${a.eng.id}')">صرف دفعة</button><button class="btn btn-sm" onclick="openEngStatement('${a.eng.id}')">كشف الحساب</button><button class="btn btn-sm btn-ghost" onclick="openEngineerForm('${a.eng.id}')">النسبة</button></div></td></tr>`).join('')}
       </tbody></table></div>`:emptyState('لا يوجد موظفون','أضف الموظفين من صفحة الموظفين',ICON_WRENCH)}</div>
     <div class="card"><h3>سجل الدفعات</h3>${payoutsTableHtml()}</div>`;
 }
@@ -4384,7 +4406,7 @@ function openPayoutForm(engId){
 function savePayout(engId){
   const amt=posNum(document.getElementById('po_amt').value); if(amt<=0){ toast('أدخل المبلغ','err'); return; }
   DB.payouts.push({id:uid(),code:nextCode('PO','payout'),engineerId:engId,amount:amt,date:document.getElementById('po_date').value||todayStr(),note:document.getElementById('po_note').value.trim(),method:document.getElementById('po_m').value});
-  saveDB(); closeModal(); toast('تم تسجيل الدفعة','ok'); render();
+  const en=byId(DB.engineers,engId); saveDB(); closeModal(); toast('تم تسجيل الدفعة','ok'); render(); try{ uiWin('تم دفع '+fmtMoney(amt)+(en?' — '+en.name:'')); }catch(e){}
 }
 function payoutsTableHtml(){
   const rows=[...(DB.payouts||[])].sort((a,b)=>(b.date||'')<(a.date||'')?-1:1);
