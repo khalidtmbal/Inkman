@@ -290,7 +290,8 @@ hr.sep{border:none;border-top:1px solid var(--line);margin:14px 0;}
 canvas.sig-pad{width:100%;height:150px;display:block;cursor:crosshair;touch-action:none;}
 
 @media print{
-  html,body{background:#fff!important;}
+  :root,html,[data-theme="dark"],html[data-theme="dark"]{color-scheme:light!important;background:#fff!important;}
+  html,body{background:#fff!important;color:#000;}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   #app,#modal-root,#toast-root{display:none!important;}
   #print-area{display:block!important;position:static;padding:0;}
@@ -953,7 +954,7 @@ html.nomo *,html.nomo *::before,html.nomo *::after{animation-duration:.001ms!imp
 <script>
 /* سجل أخطاء الواجهة (للتشخيص) */
 window.addEventListener('error',function(e){ try{ var a=JSON.parse(localStorage.getItem('inkman_errs')||'[]'); a.push(new Date().toISOString().slice(0,16)+' '+(e.message||'')+' @'+(e.lineno||'')); localStorage.setItem('inkman_errs',JSON.stringify(a.slice(-15))); }catch(x){} });
-const APP_VER="2026.12.28-ج";
+const APP_VER="2026.12.29";
 /* =====================================================================
    طبقة البيانات — localStorage، بدون خادم
    ===================================================================== */
@@ -1377,7 +1378,7 @@ function renderSidebar(){
     html += `</div>`;
   });
   html += userChipHtml();
-  html += `<div class="sidebar-foot">INK MAN · ${dsn?'التصميم والطباعة':'الطابعات والأحبار'}<br><span style="opacity:.7">الإصدار 2026.12.28-ج — حبر أسود وملون للمنفّذين</span></div>`;
+  html += `<div class="sidebar-foot">INK MAN · ${dsn?'التصميم والطباعة':'الطابعات والأحبار'}<br><span style="opacity:.7">الإصدار 2026.12.29 — إصلاح إطار الطباعة الأسود</span></div>`;
   const sbEl=document.getElementById('sidebar'); const keepTop=sbEl.scrollTop; sbEl.innerHTML = html; sbEl.scrollTop=keepTop;
   try{ const a=sbEl.querySelector('.nav-item.active'); if(a) a.scrollIntoView({block:'nearest'}); }catch(e){}
   const tl=document.getElementById('topbar-logo'); if(tl) tl.src=brandLogo();
