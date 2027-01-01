@@ -959,7 +959,7 @@ body.only-mode .bottom-nav,body.only-mode .search-wrap,body.only-mode #div-chip,
 <script>
 /* سجل أخطاء الواجهة (للتشخيص) */
 window.addEventListener('error',function(e){ try{ var a=JSON.parse(localStorage.getItem('inkman_errs')||'[]'); a.push(new Date().toISOString().slice(0,16)+' '+(e.message||'')+' @'+(e.lineno||'')); localStorage.setItem('inkman_errs',JSON.stringify(a.slice(-15))); }catch(x){} });
-const APP_VER="2027.01.02";
+const APP_VER="2027.01.03";
 /* =====================================================================
    طبقة البيانات — localStorage، بدون خادم
    ===================================================================== */
@@ -1391,7 +1391,7 @@ function renderSidebar(){
     html += `</div>`;
   });
   html += userChipHtml();
-  html += `<div class="sidebar-foot">INK MAN · ${dsn?'التصميم والطباعة':'الطابعات والأحبار'}<br><span style="opacity:.7">الإصدار 2027.01.02 — تبويب المنصرفات والمقارنة</span></div>`;
+  html += `<div class="sidebar-foot">INK MAN · ${dsn?'التصميم والطباعة':'الطابعات والأحبار'}<br><span style="opacity:.7">الإصدار 2027.01.03 — حصة المنفّذين في الإيرادات</span></div>`;
   const sbEl=document.getElementById('sidebar'); const keepTop=sbEl.scrollTop; sbEl.innerHTML = html; sbEl.scrollTop=keepTop;
   try{ const a=sbEl.querySelector('.nav-item.active'); if(a) a.scrollIntoView({block:'nearest'}); }catch(e){}
   const tl=document.getElementById('topbar-logo'); if(tl) tl.src=brandLogo();
@@ -4043,7 +4043,7 @@ document.addEventListener('keydown',function(e){
 /* =====================================================================
    محرك الحسابات المشترك: الفئات، الأرباح، العمولات، المرتجعات، الفترات
    ===================================================================== */
-const CAT_LABELS={printmat:'مواد طباعة',printers:'طابعات',parts:'قطع غيار',ink:'أحبار وتونر',drum:'درم',roller:'رول',cards:'كروت',paper:'ورق ومستلزمات',other:'أخرى',service:'خدمات صيانة',subscription:'اشتراكات'};
+const CAT_LABELS={exec:'حصة المحل من المنفّذين',printmat:'مواد طباعة',printers:'طابعات',parts:'قطع غيار',ink:'أحبار وتونر',drum:'درم',roller:'رول',cards:'كروت',paper:'ورق ومستلزمات',other:'أخرى',service:'خدمات صيانة',subscription:'اشتراكات'};
 const MAINT_CATS=['parts','ink','drum','roller','cards','other'];
 const SELL_GROUPS=[
   {k:'all',l:'الكل',cats:null},{k:'printers',l:'طابعات',cats:['printers']},{k:'parts',l:'قطع غيار',cats:['parts','drum','roller','cards']},
@@ -4188,6 +4188,10 @@ function compute(from,to){
   const rets=returnsIn(from,to);
   M.invs=invs; M.lines=lines; M.rets=rets;
   M.revGross=sum(invs,invNet);
+  /* حصة المحل من تسويات المنفّذين (إيراد الطباعة عبر المنفّذ) — تُحسب وقت اعتماد التسوية */
+  M.exSet=(RDIV==='maint')?[]:(DB.settlements||[]).filter(x=>inRange(x.date||x.to,from,to));
+  M.exRev=sum(M.exSet,x=>x.mgrShare); M.exGross=sum(M.exSet,x=>x.revenue);
+  M.revGross+=M.exRev;
   M.refunds=sum(rets,r=>r.refund);
   M.rev=M.revGross-M.refunds;
   const restockCost=sum(rets,r=>sum(r.restocked||[],x=>{ const it=byId(DB.inventory,x.itemId); const c=x.cost!=null?x.cost:(it?it.cost:0); return Number(x.qty||0)*Number(c||0); }));
@@ -4205,11 +4209,13 @@ function compute(from,to){
   M.netMargin=pct(M.net,M.rev);
   const pays=DB.payments.filter(p=>inRange(p.date,from,to));
   M.pays=pays;
-  M.collected=sum(pays,p=>p.amount)-M.refunds;
+  M.exCollected=(RDIV==='maint')?0:sum((DB.settlements||[]).flatMap(x=>x.payments||[]).filter(y=>inRange(y.date,from,to)),y=>y.amount);
+  M.collected=sum(pays,p=>p.amount)+M.exCollected-M.refunds;
   M.payoutsPaid=sum((DB.payouts||[]).filter(p=>inRange(p.date,from,to)),p=>p.amount);
   M.invCount=invs.length;
-  M.avgTicket=M.invCount? M.revGross/M.invCount : 0;
+  M.avgTicket=M.invCount? (M.revGross-M.exRev)/M.invCount : 0;
   M.byCat={}; lines.forEach(l=>{ const c=M.byCat[l.kind]||(M.byCat[l.kind]={kind:l.kind,rev:0,cost:0,qty:0}); c.rev+=l.rev; c.cost+=l.cost; c.qty+=l.qty; });
+  if(M.exRev) M.byCat.exec={kind:'exec',rev:M.exRev,cost:0,qty:M.exSet.length};
   M.byMethod={}; pays.forEach(p=>{ M.byMethod[p.method]=(M.byMethod[p.method]||0)+Number(p.amount||0); });
   return M;
 }
@@ -5035,7 +5041,7 @@ function rptFinance(M,P,r){
   return `
   <div class="card"><h3>قائمة الدخل (أساس الاستحقاق) ${why('طريقة الحساب — كما في QuickBooks وXero وZoho Books','<p>هذه الطريقة المعتمدة في البرامج المحاسبية الكبرى (قائمة الأرباح والخسائر):</p><ol><li><b>الإيرادات</b>: كل فاتورة تُحسب في تاريخها سواء دُفعت أم لا (استحقاق).</li><li><b>تكلفة البضاعة المباعة (COGS)</b>: تكلفة شراء الأصناف التي بِيعت فقط، لا المخزون كله. تُثبَّت التكلفة وقت البيع حتى لا يغيّرها تعديل السعر لاحقاً.</li><li><b>مجمل الربح</b> = الإيرادات − COGS.</li><li><b>المصروفات التشغيلية</b>: إيجار، كهرباء، رواتب ثابتة... وكذلك حصص الموظفين وتكلفة معالجة المرتجعات.</li><li><b>صافي الربح</b> = مجمل الربح − كل المصروفات. وهو ربح المالك قبل أي سحب شخصي.</li></ol><p>لا تُحسب مشتريات المخزون مصروفاً عند الشراء، وإنما عند بيع الصنف، وهذا يمنع ظهور خسارة وهمية عندما تشتري كمية كبيرة.</p>')}</h3>
     <div class="table-wrap"><table class="pl"><tbody>
-      ${row('إيرادات المبيعات (بدون ضريبة)',fmtMoney(M.revGross))}${row('مرتجعات ومبالغ مستردة','− '+fmtMoney(M.refunds))}${row('صافي الإيرادات',fmtMoney(M.rev),'tot')}
+      ${row('إيرادات المبيعات (بدون ضريبة)',fmtMoney(M.revGross-M.exRev))}${M.exRev?row('حصة المحل من تسويات المنفّذين ('+M.exSet.length+' تسوية)',fmtMoney(M.exRev)):''}${row('مرتجعات ومبالغ مستردة','− '+fmtMoney(M.refunds))}${row('صافي الإيرادات',fmtMoney(M.rev),'tot')}
       ${row('تكلفة البضاعة المباعة','− '+fmtMoney(M.cogs))}${row('مجمل الربح ('+fmtPct(M.gm)+')',fmtMoney(M.gp),'tot')}
       ${row('حصص الموظفين','− '+fmtMoney(M.commissions))}${row('تكلفة معالجة المرتجعات','− '+fmtMoney(M.retCost))}${row('الربح التشغيلي',fmtMoney(opProfit),'tot')}
       ${row('المصروفات التشغيلية','− '+fmtMoney(M.expenses))}${row('صافي ربح المالك ('+fmtPct(M.netMargin)+')',fmtMoney(M.net),'tot grand')}
